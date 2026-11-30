@@ -26,13 +26,14 @@ async function fixture() {
         model: 'm-a',
         request: { questions: { yes: { type: 'noul', text: 'Is it?' }, team: { type: 'choice' } } },
         response: { answers: { yes: noul(0.8), team: choice('billing', 0.7) } },
-        tags: { lang: 'en' },
+        tags: { lang: 'en', rep: 1, ok: true },
         thresholds: { yes: 0.6 },
         ms: 120,
+        source: { name: 'svc', version: '0.1.2', commit: 'ABC123', commit_date: '2026-11-20T10:00:00Z', subject: 'Fix it', extra: 1 },
       },
       // Record labels win over label lines.
-      { id: 'c2', run: 'r1', item: 'i2', answers: { yes: { type: 'noul', p: 0.3 } }, labels: { yes: 'Yes ' } },
-      { id: 'c3', run: 'r2', item: 'i3', response: { answers: { yes: noul(0.4), team: choice('3', 0.9), s: { type: 'score', score: 4 } } } },
+      { id: 'c2', run: 'r1', item: 'i2', answers: { yes: { type: 'noul', p: 0.3 } }, labels: { yes: 'Yes ' }, source: { name: 'svc', commit: 'abc123' } },
+      { id: 'c3', run: 'r2', item: 'i3', tags: { lang: 'zh' }, source: { name: 'svc', commit: 'def456', dirty: true }, response: { answers: { yes: noul(0.4), team: choice('3', 0.9), s: { type: 'score', score: 4 } } } },
       { id: 'c4', run: 'r2', item: 'i4', response: { answers: { yes: noul(0.6) } } },
       { id: 'c1', run: 'r2', response: { answers: { yes: noul(0.1) } } },
       'not json',
@@ -62,6 +63,10 @@ async function snapshot(store: Store) {
     pooled: await store.rows({ questions: ['yes', 'team', 's'], runs: ['r2'] }),
     record: await store.record('c1'),
     missing: await store.record('nope'),
+    summary: await store.summary({}),
+    byLang: await store.summary({ by: 'tag:lang', filters: [{ key: 'model', values: ['(none)'] }, { key: 'tag:rep' }] }),
+    byRunPart: await store.summary({ by: 'run~/r(\\d)/', groups: ['2'], filters: [{ key: 'tag:lang', values: ['zh', '(none)'] }] }),
+    nothing: await store.summary({ by: 'source', groups: [], filters: [{ key: 'backend', values: [] }] }),
   });
 }
 
@@ -79,6 +84,24 @@ test('DuckStore gives the same answers as MemoryStore', async () => {
       [['c1', true], ['c2', true], ['c3', true], ['c4', undefined]],
     );
     assert.deepEqual(Object.keys(mem.yes.definitions), [mem.yes.rows[0].qv]);
+    // Service versions: c1 and c2 share one commit (case does not matter), c3 ran with uncommitted changes.
+    assert.deepEqual(
+      mem.summary.groups.map((g: { group: string; n: number; source?: unknown }) => [g.group, g.n, g.source]),
+      [
+        ['(unknown)', 1, undefined],
+        ['svc abc123', 3, { name: 'svc', version: '0.1.2', commit: 'abc123', commit_date: '2026-11-20T10:00:00Z', subject: 'Fix it' }],
+        ['svc def456+dirty', 3, { name: 'svc', commit: 'def456', dirty: true }],
+      ],
+    );
+    assert.deepEqual(
+      mem.byRunPart.groups.map((g: { group: string }) => g.group),
+      ['1', '2'],
+    );
+    // Facets count within the picked groups only, each ignoring its own filter.
+    assert.deepEqual(
+      mem.byRunPart.facets.find((f: { key: string }) => f.key === 'tag:lang').values,
+      [['(none)', 1], ['zh', 3]],
+    );
   } finally {
     await duck.close();
   }

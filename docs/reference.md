@@ -70,7 +70,7 @@ a value the data does not have falls back to the default, and the page says what
 | `run` | `run=a&run=b` | select exactly these runs (repeatable) |
 | `norun` | `norun=a` | select every run but these (repeatable) |
 | `t` | `t=0.6` | threshold, 0 to 1 |
-| `split` | `split=tag:lang` | split the overview charts by `run`, `model`, `backend`, `question`, `version` or `tag:<name>` |
+| `split` | `split=tag:lang` | split the overview charts by `run`, `model`, `backend`, `question`, `version`, `source` (service version) or `tag:<name>`; a link can also use `run~/<regex>/`, part of the run name |
 | `tab` | `tab=near` | table tab: `errors`, `near`, `all` in the overview; `worse`, `better`, `moved`, `all` in compare |
 | `view` | `view=compare` | `overview` (default) or `compare` |
 | `by`, `a`, `b` | `by=model&a=jev-1.12&b=jev-1.13` | compare: the feature to compare by, and the two values |
@@ -80,11 +80,33 @@ a value the data does not have falls back to the default, and the page says what
 With no run parameter every run is selected. When `runs` and `run` are both given, the named runs are added to
 the ones the filter matched; `norun` then removes runs from that set.
 
-Two addresses are not dashboard views: `#docs` opens the Document page, and an empty address opens the
-dashboard with its defaults.
+Two kinds of address are not dashboard views: `#docs` opens the Document page and `#versions` the Versions
+page (below). An empty address opens the dashboard with its defaults.
 
 Example: the `urgent` question in the nightly runs, at threshold 0.6, split by language:
 
 ```
 http://127.0.0.1:4747/#q=urgent&runs=nightly&t=0.6&split=tag:lang
+```
+
+### Versions page
+
+The Versions page keeps its state after `#versions?`. Every parameter is optional.
+
+| parameter | example | meaning |
+| --- | --- | --- |
+| `by` | `by=model` | what a version is: `source` (default, the service version), `model`, `backend`, `run`, `tag:<name>`, or `run~/<regex>/` for part of the run name |
+| `g` | `g=icoc 3f9c2e1&g=icoc 8a01b77` | the versions shown (repeatable); none means all |
+| `view` | `view=compare` | `overview` (default) or `compare` |
+| `a`, `b` | `a=icoc 3f9c2e1&b=icoc 8a01b77` | compare: the two versions |
+| `metric` | `metric=brier` | what the matrix and the comparison show: `accuracy` (default), `right`, `brier`, `ece` |
+| `q` | `q=/^move/` | question filter: text, or `/regex/` |
+| `top` | `top=10` | only the questions with the most labeled answers |
+| `sort` | `sort=ece` | one version's question table: `question`, `accuracy`, `precision`, `recall`, `brier`, `ece` (default: labeled answers) |
+| `filter` | `filter=tag:lang=en` | sidebar filters, as on the dashboard |
+
+Example: two versions side by side on Brier score, English samples only:
+
+```
+http://127.0.0.1:4747/#versions?view=compare&a=icoc%203f9c2e1&b=icoc%208a01b77&metric=brier&filter=tag:lang=en
 ```

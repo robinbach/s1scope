@@ -2,7 +2,7 @@ import type { Row } from '../src/format.ts';
 import { featureOf } from '../src/stats.ts';
 
 /**
- * Sidebar filters: a feature of the answers (`model`, `backend`, `version`, `question`, `tag:<name>`, the same
+ * Sidebar filters: a feature of the answers (`model`, `backend`, `version`, `source`, `question`, `tag:<name>`, the same
  * names as Split by), and the values it lets through. `values` undefined lets every answer through.
  * Values within a group are alternatives (OR); groups narrow each other (AND). Answers without the feature
  * have the value featureOf gives them, such as `(none)`.
@@ -20,7 +20,7 @@ export function filterRows(rows: Row[], groups: FilterGroup[], ignore?: string):
 }
 
 /**
- * The features the rows can be filtered by: model, backend, question version when the rows have one, the
+ * The features the rows can be filtered by: model, backend, question version and service version when the rows have them, the
  * question when there is more than one (pooled), and every tag as `tag:<name>`.
  */
 export function filterKeys(rows: Row[]): string[] {
@@ -28,6 +28,7 @@ export function filterKeys(rows: Row[]): string[] {
   for (const r of rows) for (const k in r.tags) tags.add(k);
   const base = ['model', 'backend'];
   if (rows.some((r) => r.qv)) base.push('version');
+  if (rows.some((r) => r.src)) base.push('source');
   if (rows.some((r) => r.question !== rows[0].question)) base.push('question');
   return [...base, ...[...tags].sort((a, b) => a.localeCompare(b)).map((k) => `tag:${k}`)];
 }

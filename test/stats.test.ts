@@ -49,4 +49,11 @@ test('usual threshold and features', () => {
   assert.equal(featureOf(row(), 'tag:lang'), 'en');
   assert.equal(featureOf(row(), 'tag:missing'), '(none)');
   assert.equal(featureOf(row(), 'model'), '(none)');
+  assert.equal(featureOf(row(), 'source'), '(unknown)');
+  assert.equal(featureOf({ ...row(), src: 'icoc a1' }, 'source'), 'icoc a1');
+  const run = (name: string): Row => ({ ...row(), run: name });
+  assert.equal(featureOf(run('matrix 0.0.79 2026-10-20'), 'run~/(\\d+\\.\\d+\\.\\d+)/'), '0.0.79');
+  assert.equal(featureOf(run('matrix 0.0.79'), 'run~/matrix/'), 'matrix');
+  assert.equal(featureOf(run('persona x'), 'run~/(\\d+\\.\\d+)/'), '(none)');
+  assert.equal(featureOf(run('x'), 'run~/(/'), '(none)');
 });

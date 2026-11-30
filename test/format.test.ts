@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answersOf, isDecisionRecord, isLabelLine, labelKey, questionVersion, readAnswer, toRows, type DecisionRecord } from '../src/format.ts';
+import { answersOf, isDecisionRecord, isLabelLine, labelKey, questionVersion, readAnswer, readSource, sourceKey, toRows, type DecisionRecord } from '../src/format.ts';
 
 test('readAnswer reads the wire shapes', () => {
   assert.deepEqual(readAnswer({ type: 'noul', noul: 0.2 }), { type: 'noul', p: 0.2 });
@@ -73,4 +73,27 @@ test('question versions ignore key order and collect definitions', () => {
   assert.equal(rows[0].qv, questionVersion(a));
   assert.equal(rows[1].qv, undefined);
   assert.deepEqual(definitions.get(rows[0].qv!), a);
+});
+
+test('a source names its version by commit, else by version number', () => {
+  assert.equal(sourceKey({ name: 'icoc', version: '0.1.2', commit: 'ABC1234' }), 'icoc abc1234');
+  assert.equal(sourceKey({ name: 'icoc', commit: 'abc1234', dirty: true }), 'icoc abc1234+dirty');
+  assert.equal(sourceKey({ commit: 'abc1234' }), 'abc1234');
+  assert.equal(sourceKey({ name: 'icoc', version: '0.1.2' }), 'icoc 0.1.2');
+  assert.equal(sourceKey({ name: 'icoc' }), undefined);
+  assert.equal(sourceKey('icoc'), undefined);
+  assert.equal(sourceKey(undefined), undefined);
+  assert.deepEqual(readSource({ name: ' icoc ', commit: 'A1', dirty: 'yes', branch: 3, subject: 'Fix' }), { name: 'icoc', commit: 'a1', subject: 'Fix' });
+  const sources = new Map();
+  const rows = toRows(
+    [
+      { id: 'a', run: 'r', answers: { q: { type: 'noul', p: 0.5 } }, source: { name: 'icoc', commit: 'a1', version: '0.1.2' } },
+      { id: 'b', run: 'r', answers: { q: { type: 'noul', p: 0.5 } } },
+    ],
+    new Map(),
+    undefined,
+    sources,
+  );
+  assert.deepEqual(rows.map((r) => r.src), ['icoc a1', undefined]);
+  assert.deepEqual([...sources], [['icoc a1', { name: 'icoc', commit: 'a1', version: '0.1.2' }]]);
 });

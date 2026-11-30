@@ -37,7 +37,8 @@ test('recordingFetch logs System One calls and passes others through', async () 
       status: 200,
       headers: { 'x-request-id': 'req_1', 'content-type': 'application/json' },
     })) as typeof fetch;
-  const f = recordingFetch(fake, { file, run: 'test', tags: { split: 'dev' } });
+  const source = { name: 'app', version: '1.2.0', commit: 'abc1234' };
+  const f = recordingFetch(fake, { file, run: 'test', tags: { split: 'dev' }, source });
   const body = JSON.stringify({ model: 'jev-latest', state: { text: 'hi' }, questions: { q: { type: 'noul' } } });
   const res = await f.with({ item: 'case-1', labels: { q: false } })('https://user:pw@api.example.com/v1/systemone', {
     method: 'POST',
@@ -56,11 +57,12 @@ test('recordingFetch logs System One calls and passes others through', async () 
   assert.equal(rec.status, 200);
   assert.deepEqual(rec.tags, { split: 'dev' });
   assert.deepEqual(rec.labels, { q: false });
+  assert.deepEqual(rec.source, source);
   assert.ok(!rec.endpoint.includes('pw'));
   assert.ok(!JSON.stringify(rec).includes('secret'));
 });
 
-test('server answers /api/overview, /api/rows and /api/record', async () => {
+test('server answers /api/overview, /api/rows, /api/summary and /api/record', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 's1scope-'));
   await writeFile(path.join(dir, 'a.jsonl'), JSON.stringify({ id: 'x1', run: 'r', answers: { q: { type: 'noul', p: 0.2 } } }) + '\n');
   const handle = handler(await MemoryStore.open([dir]));
@@ -81,6 +83,13 @@ test('server answers /api/overview, /api/rows and /api/record', async () => {
     assert.equal((await (await post({ questions: ['q'], runs: ['other'] })).json()).rows.length, 0);
     assert.equal((await post({ questions: 'q' })).status, 400);
     assert.equal((await fetch(`${base}/api/rows`)).status, 405);
+    const summary = (body: unknown) => fetch(`${base}/api/summary`, { method: 'POST', body: JSON.stringify(body) });
+    const s = await (await summary({})).json();
+    assert.equal(s.by, 'source');
+    assert.deepEqual(s.groups.map((g: { group: string }) => g.group), ['(unknown)']);
+    assert.equal(s.cells[0].n, 1);
+    assert.equal((await summary({ filters: [{ values: ['x'] }] })).status, 400);
+    assert.equal((await fetch(`${base}/api/summary`)).status, 405);
     const record = await (await fetch(`http://127.0.0.1:${port}/api/record?id=x1`)).json();
     assert.equal(record.run, 'r');
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/record?id=nope`)).status, 404);

@@ -4,7 +4,8 @@
  *
  *   npx tsx scripts/make-demo.ts
  *
- * The numbers are made up. Model B is sharper but overconfident on one category.
+ * The numbers are made up. Model B is sharper but overconfident on one category. Each run comes from its own
+ * version of a made-up helpdesk service (`source`), so the Versions page has two versions to show.
  */
 import { mkdir, writeFile } from 'node:fs/promises';
 
@@ -63,6 +64,10 @@ for (const model of ['a', 'b'] as const) {
       ms: 80 + Math.floor(rand() * 200),
       status: 200,
       tags: { lang: item.lang },
+      source:
+        model === 'a'
+          ? { name: 'helpdesk', version: '2.3.0', commit: '1f3a9c07d2b84e6f9a0c5d1e2b3f4a5c6d7e8f90', commit_date: '2026-11-02T16:40:00Z', subject: 'Route tickets with the small model', branch: 'main' }
+          : { name: 'helpdesk', version: '2.4.0', commit: '8b2e4d61a9c0f3e5d7b1a2c4e6f8091a2b3c4d5e', commit_date: '2026-11-09T11:15:00Z', subject: 'Switch to the large model', branch: 'main' },
     }),
   );
   await writeFile(`examples/demo/${model === 'a' ? 'small' : 'large'}.jsonl`, lines.join('\n') + '\n');

@@ -29,6 +29,10 @@ its wording, answer count and the runs that used it, so results from different w
 **Compare two slices.** Line up two runs, models or versions sample by sample: what got worse, what got better,
 how many errors before and after, and a scatter of `p` in A against `p` in B.
 
+**Versions at a glance.** The Versions page puts every question of every version of the service under test
+side by side: overall numbers per version, a question-by-version matrix, and two versions compared question by
+question. A version is the commit the service ran at, logged in each record's `source`.
+
 **Every row opens its call.** Run, sample, model as resolved by the server, latency, tags, the question as sent,
 the state, every answer in the call, and the raw request and response.
 
@@ -70,6 +74,7 @@ The guides are under [docs/](docs/), and the viewer shows them on its Document p
 - [Logging calls](docs/format.md): decision records, label lines, recording from Node.
 - [Reading the dashboard](docs/dashboard.md): what each chart and number means.
 - [Comparing runs](docs/compare.md): two runs, models or versions, sample by sample.
+- [Comparing versions](docs/versions.md): every question per version of the service under test.
 - [Links and CLI](docs/reference.md): command-line options, the index, the dev server, link parameters.
 - [HTTP API](docs/api.md): the endpoints the page uses, for scripts.
 

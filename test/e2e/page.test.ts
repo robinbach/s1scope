@@ -19,15 +19,22 @@ const webRoot = path.resolve('dist/web');
 const TEAMS = ['billing', 'infra'];
 const ITEMS = 40;
 
+const COMMITS = { base: 'aaaaaaa1111111111111111111111111111111aa', next: 'bbbbbbb2222222222222222222222222222222bb' };
+const SOURCES = {
+  base: { name: 'svc', version: '1.0.0', commit: COMMITS.base, commit_date: '2026-11-10T10:00:00Z', subject: 'First cut' },
+  next: { name: 'svc', version: '1.1.0', commit: COMMITS.next, commit_date: '2026-11-20T10:00:00Z', subject: 'Sharper', branch: 'main' },
+};
+
 /**
  * Two runs with one model each, answering the same 40 items: a yes/no question and a choice question.
- * Every item has `lang`; all but the last have `variant`, so filters meet a missing tag too.
+ * Every item has `lang`; all but the last have `variant`, so filters meet a missing tag too. Each run comes
+ * from its own version of the service (`source`).
  */
 function fixture(): string[] {
   const lines: string[] = [];
-  for (const [run, model, shift] of [
-    ['e2e base', 'm-small', 0],
-    ['e2e next', 'm-large', 0.1],
+  for (const [run, model, shift, source] of [
+    ['e2e base', 'm-small', 0, SOURCES.base],
+    ['e2e next', 'm-large', 0.1, SOURCES.next],
   ] as const)
     for (let i = 0; i < ITEMS; i++) {
       const urgent = i % 3 === 0;
@@ -47,6 +54,7 @@ function fixture(): string[] {
           },
           labels: { urgent, team },
           tags: { lang: i % 4 === 0 ? 'de' : 'en', ...(i < ITEMS - 1 ? { variant: i % 2 ? 'v1' : 'v0' } : {}) },
+          source,
         }),
       );
     }
@@ -177,4 +185,67 @@ test('the top bar switches to the guides and back', async () => {
   await page.locator('.topnav a', { hasText: 'Dashboard' }).click();
   await expectAnswers(2 * ITEMS);
   assert.ok((await answers()) > 0);
+});
+
+const versionRows = () => page.locator('.vp-group');
+
+test('the Versions page lists service versions newest first, with a question-by-version matrix', async () => {
+  await open('versions');
+  await page.locator('.vp-matrix').waitFor();
+  assert.equal(await versionRows().count(), 2);
+  const first = await versionRows().first().innerText();
+  assert.match(first, /svc 1\.1\.0/);
+  assert.match(first, /bbbbbbb · 2026-11-20/);
+  assert.match((await versionRows().first().getAttribute('title')) ?? '', /Sharper[\s\S]*branch main/);
+  // The All row and one row per question.
+  assert.equal(await page.locator('.vp-matrix tbody tr').count(), 3);
+  // A cell opens that question on the dashboard, filtered to that version.
+  await page.locator('.vp-matrix tbody tr', { hasText: 'urgent' }).locator('td a').first().click();
+  await expectAnswers(ITEMS);
+  assert.match(await hash(), new RegExp(`q=urgent.*filter=source=svc\\+${COMMITS.next}`));
+  // The top bar goes back to the Versions page as it was.
+  await page.locator('.topnav a', { hasText: 'Versions' }).click();
+  await page.locator('.vp-matrix').waitFor();
+});
+
+test('one version shows its tiles and question table; filters change its numbers', async () => {
+  await open('versions');
+  await page.locator('.vp-matrix').waitFor();
+  await page.locator('.vp-versions tbody tr', { hasText: 'svc 1.0.0' }).click();
+  await page.locator('.vp-questions').waitFor();
+  assert.match(await hash(), new RegExp(`g=svc ${COMMITS.base}`));
+  const answersTile = page.locator('.tile', { has: page.locator('.tile-label', { hasText: /^Answers$/ }) }).locator('.tile-value');
+  assert.equal(await answersTile.innerText(), String(2 * ITEMS));
+
+  await page.locator('.tags select').selectOption('tag:lang');
+  const lang = page.locator('.taggroup', { hasText: 'tag:lang' });
+  await lang.locator('label', { hasText: 'de' }).locator('input').uncheck();
+  await answersTile.filter({ hasText: String(2 * (ITEMS - ITEMS / 4)) }).waitFor();
+  assert.match(await hash(), /filter=tag:lang=en/);
+
+  await page.locator('.vp-questions th button', { hasText: 'brier' }).click();
+  assert.match(await hash(), /sort=brier/);
+});
+
+test('compare two versions question by question, then sample by sample', async () => {
+  await open('versions?view=compare');
+  const table = page.locator('.vp-compare');
+  await table.waitFor();
+  assert.equal(await table.locator('tbody tr').count(), 2);
+  // Defaults: B is the newest version, A the one before.
+  const [a, b] = await page.locator('.controls .side select').evaluateAll((els) => els.map((e) => (e as HTMLSelectElement).value));
+  assert.match(b, /bbbbbbb/);
+  assert.match(a, /aaaaaaa/);
+  await table.locator('tbody tr', { hasText: 'team' }).locator('a').click();
+  await page.locator('.note', { hasText: `${ITEMS} samples in both` }).waitFor();
+  assert.match(await hash(), /view=compare&by=source/);
+});
+
+test('a version can be a part of the run name', async () => {
+  await open('versions?by=run~/e2e (\\w+)/');
+  await page.locator('.vp-matrix').waitFor();
+  assert.deepEqual(
+    (await page.locator('.vp-group .vp-title').allInnerTexts()).sort(),
+    ['base', 'next'],
+  );
 });

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
-import type { RowQuery, Store } from './api.ts';
+import type { RowQuery, Store, SummaryQuery } from './api.ts';
 
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -59,6 +59,17 @@ export function handler(store: Store, webRoot?: string) {
         const query = { questions: q.questions, runs: q.runs };
         if (store.rowsJson) send(req, res, Buffer.from(await store.rowsJson(query)));
         else json(req, res, await store.rows(query));
+        return true;
+      }
+      if (url.pathname === '/api/summary') {
+        if (req.method !== 'POST') return json(req, res, { error: 'POST a SummaryQuery' }, 405), true;
+        const q = (await body(req)) as SummaryQuery;
+        const filtersOk =
+          q.filters === undefined ||
+          (Array.isArray(q.filters) && q.filters.every((f) => typeof f?.key === 'string' && (f.values === undefined || strings(f.values))));
+        if ((q.by !== undefined && typeof q.by !== 'string') || !filtersOk || (q.groups !== undefined && !strings(q.groups)))
+          return json(req, res, { error: 'by must be a string, filters a list of {key, values?}, groups a list of strings' }, 400), true;
+        json(req, res, await store.summary({ by: q.by, filters: q.filters, groups: q.groups }));
         return true;
       }
       if (url.pathname === '/api/record') {

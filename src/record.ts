@@ -19,6 +19,8 @@ export interface RecordOptions {
   run: string;
   backend?: string;
   tags?: DecisionRecord['tags'];
+  /** The service making the calls and its version (commit), written into every record. See docs/format.md. */
+  source?: DecisionRecord['source'];
   /** Which URLs to record. Default: paths ending in /systemone. */
   match?: (url: string) => boolean;
 }
@@ -77,6 +79,7 @@ export function recordingFetch(inner: Fetch, options: RecordOptions): RecordingF
         request,
         ...extra,
         tags: { ...options.tags, ...extra.tags },
+        ...(options.source ? { source: options.source } : {}),
       };
       const write = async () => {
         ready ??= mkdir(path.dirname(path.resolve(options.file)), { recursive: true });

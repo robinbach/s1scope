@@ -57,6 +57,12 @@ const guides: Guide[] = [
     topics: ['choosing A and B', 'worse and better lists', 'p in A against p in B'],
   },
   {
+    id: 'versions',
+    title: 'Comparing versions',
+    summary: 'Every question at once, per version of the service under test, and two versions side by side.',
+    topics: ['what a version is (source, commit)', 'the question-by-version matrix', 'comparing two versions'],
+  },
+  {
     id: 'reference',
     title: 'Links and CLI',
     summary: 'Every link parameter and command-line option, and how the index file works.',
@@ -66,7 +72,7 @@ const guides: Guide[] = [
     id: 'api',
     title: 'HTTP API',
     summary: 'The data API the page uses, for scripts and other front ends.',
-    topics: ['GET /api/overview', 'POST /api/rows', 'GET /api/record', 'the Store interface'],
+    topics: ['GET /api/overview', 'POST /api/rows', 'POST /api/summary', 'GET /api/record', 'the Store interface'],
   },
 ];
 

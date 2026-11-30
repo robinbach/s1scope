@@ -29,6 +29,16 @@ type Answer =
   | { type: 'score'; value: number; probabilities?: Record<string, number> };
 type Expected = boolean | string | number; // yes/no → boolean, choice → option id, score → number
 type TagValue = string | number | boolean;
+/** The service under test at the version it ran; a commit or a version is what names it. */
+interface Source {
+  name?: string;
+  version?: string;
+  commit?: string;
+  commit_date?: string;
+  subject?: string;
+  branch?: string;
+  dirty?: boolean;
+}
 
 interface DecisionRecord {
   v: 0;
@@ -48,6 +58,7 @@ interface DecisionRecord {
   status?: number;
   error?: string;
   tags?: Record<string, TagValue>;
+  source?: Source;
 }
 
 // ---- TODO: describe your input ----
@@ -64,6 +75,8 @@ interface Case {
 interface ResultsFile {
   model?: string;
   started?: string;
+  /** The commit (and version) of the application when the test ran, if the output records it. */
+  source?: Source;
   cases: Case[];
 }
 
@@ -112,6 +125,9 @@ function convert(file: string, data: ResultsFile): DecisionRecord[] {
       error: c.error ?? (Object.keys(answers).length ? undefined : 'no answer'),
       // Tags are flat: string, number or boolean values only. Anything you want to filter or split by.
       tags: { ...(c.lang ? { lang: c.lang } : {}) },
+      // The version of the application under test, from the test output. Never fill it from the repository at
+      // conversion time: the code may have moved on since the test ran. Leave it out when it is not recorded.
+      source: data.source,
     };
   });
 }

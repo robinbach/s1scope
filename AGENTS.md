@@ -34,10 +34,11 @@ open in one process only; if `view` says "in use", another s1scope has it.
 | `src/format.ts` | the log format: records, label lines, answer parsing, rows, question versions |
 | `src/load.ts`, `src/store.ts` | reading logs; `MemoryStore` |
 | `src/duckdb.ts` | `DuckStore`, the DuckDB index used by default |
-| `src/server.ts`, `src/api.ts` | HTTP API (`/api/overview`, `/api/rows`, `/api/record`) and the `Store` interface |
+| `src/server.ts`, `src/api.ts` | HTTP API (`/api/overview`, `/api/rows`, `/api/summary`, `/api/record`) and the `Store` interface |
+| `src/summary.ts` | the Versions page's numbers: answers grouped by version and question (`MemoryStore`; `DuckStore` in SQL) |
 | `src/cli.ts`, `src/check.ts` | `s1scope view` and `s1scope check` |
 | `src/record.ts` | `recordingFetch`: writes logs from Node |
-| `web/` | the React page; `web/url.ts` holds the link parameters |
+| `web/` | the React page; `web/url.ts` and `web/versionsUrl.ts` hold the link parameters |
 | `docs/` | user guides; the page shows them on its Document page |
 | `test/` | `node:test` tests, one file per area |
 | `test/e2e/` | page tests: the built page in Chromium, against the real server on a small fixed log |

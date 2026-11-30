@@ -84,9 +84,35 @@ export function usualThreshold(rows: Row[]) {
   return best;
 }
 
-/** Feature value of a row for splitting: "run", "model", "backend", "question", "version" (question as sent), or "tag:<name>". */
+const runPatterns = new Map<string, { re?: RegExp; group: number }>();
+
+/**
+ * A `run~/<regex>/` feature: the regular expression and which group to take (the first capture group, or the
+ * whole match when it has none). An invalid expression matches nothing.
+ */
+export function runPattern(feature: string) {
+  let p = runPatterns.get(feature);
+  if (!p) {
+    const text = feature.slice(4);
+    const source = text.length > 2 && text.startsWith('/') && text.endsWith('/') ? text.slice(1, -1) : text;
+    try {
+      const re = new RegExp(source);
+      p = { re, group: new RegExp(`${source}|`).exec('')!.length > 1 ? 1 : 0 };
+    } catch {
+      p = { group: 0 };
+    }
+    runPatterns.set(feature, p);
+  }
+  return p;
+}
+
+/**
+ * Feature value of a row for splitting: "run", "model", "backend", "question", "version" (question as sent),
+ * "source" (service version), "tag:<name>", or "run~/<regex>/" (part of the run name, see runPattern).
+ */
 export function featureOf(row: Row, feature: string): string {
   if (feature === 'run') return row.run;
+  if (feature === 'source') return row.src ?? '(unknown)';
   if (feature === 'model') return row.model ?? '(none)';
   if (feature === 'backend') return row.backend ?? '(none)';
   if (feature === 'question') return row.question;
@@ -94,6 +120,11 @@ export function featureOf(row: Row, feature: string): string {
   if (feature.startsWith('tag:')) {
     const v = row.tags[feature.slice(4)];
     return v === undefined ? '(none)' : String(v);
+  }
+  if (feature.startsWith('run~')) {
+    const { re, group } = runPattern(feature);
+    const m = re?.exec(row.run);
+    return m?.[group] ?? '(none)';
   }
   return '';
 }

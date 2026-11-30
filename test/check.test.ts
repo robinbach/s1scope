@@ -36,6 +36,7 @@ test('check reports bad lines as errors and suspicious data as warnings', async 
       line({ id: 'x', run: 'r', item: 'a', answers: { q: { type: 'noul', p: 1.4 } }, labels: { q: 'maybe' } }),
       line({ id: 'x', run: 'r', answers: { q: { type: 'noul', p: 0.5 } } }),
       line({ id: 'y', run: 'r', response: { answers: { q: { text: 'yes' } } } }),
+      line({ id: 'z', run: 'r', answers: { q: { type: 'noul', p: 0.5 } }, source: { name: 'svc' } }),
       line({ run: 'r' }),
       'not json',
       line({ item: 'ghost', question: 'q', expected: false }),
@@ -49,6 +50,7 @@ test('check reports bad lines as errors and suspicious data as warnings', async 
   const warnings = r.warnings.map((w) => `${w.where}: ${w.message}`);
   assert.ok(warnings.some((w) => w.startsWith('x: q: probability 1.4')));
   assert.ok(warnings.some((w) => w.startsWith('y: no readable answer')));
+  assert.ok(warnings.some((w) => w.startsWith('z: source has no commit or version')));
   assert.ok(warnings.some((w) => w === 'x: q: label "maybe" is not a yes/no'));
   assert.ok(warnings.some((w) => w === 'ghost / q: label for an item no record has'));
   assert.match(formatReport(r), /FAIL$/);

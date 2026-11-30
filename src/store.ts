@@ -1,7 +1,8 @@
 /** MemoryStore: the whole log in memory. Fine for small logs and tests; `s1scope view --memory` uses it. */
-import type { Overview, QuestionCount, RowQuery, RowResult, RunSummary, Store } from './api.ts';
+import type { Overview, QuestionCount, RowQuery, RowResult, RunSummary, Store, SummaryQuery, SummaryResult } from './api.ts';
 import type { Row } from './format.ts';
 import { load, type Loaded } from './load.ts';
+import { summarizeRows } from './summary.ts';
 
 /** Plain code-unit order, the same in every locale. */
 export const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -62,6 +63,10 @@ export class MemoryStore implements Store {
 
   async record(id: string) {
     return this.data.records.get(id);
+  }
+
+  async summary(query: SummaryQuery): Promise<SummaryResult> {
+    return summarizeRows(this.data.rows, this.data.sources, query);
   }
 
   async close() {}

@@ -16,6 +16,26 @@ export type Expected = boolean | string | number;
 
 export type TagValue = string | number | boolean;
 
+/**
+ * The service that produced a record (the application under test, not the model server), at the version it ran.
+ * `name` and `commit` identify the version; the other fields describe it.
+ */
+export interface Source {
+  /** The service, e.g. "icoc". */
+  name?: string;
+  /** Its own version number, e.g. "0.1.2". */
+  version?: string;
+  /** The commit it ran at: a full or short hash. */
+  commit?: string;
+  /** ISO time of that commit. */
+  commit_date?: string;
+  /** First line of the commit message. */
+  subject?: string;
+  branch?: string;
+  /** The working tree had uncommitted changes. */
+  dirty?: boolean;
+}
+
 export interface DecisionRecord {
   /** Format version. */
   v?: 0;
@@ -52,6 +72,8 @@ export interface DecisionRecord {
   usage?: { input?: number; output?: number };
   /** Any features to filter or split by: prompt version, sample category, language… */
   tags?: Record<string, TagValue>;
+  /** The service that made the call and its version (commit). */
+  source?: Source;
 }
 
 export interface LabelLine {
@@ -82,6 +104,8 @@ export interface Row {
   backend?: string;
   ms?: number;
   tags: Record<string, TagValue>;
+  /** Version of the service that made the call (see sourceKey). Missing when the record has no usable source. */
+  src?: string;
 }
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -144,6 +168,29 @@ export function isDecisionRecord(x: unknown): x is DecisionRecord {
   return isObject(x) && typeof x.run === 'string' && ('answers' in x || 'response' in x || 'error' in x);
 }
 
+const SOURCE_TEXT = ['name', 'version', 'commit', 'commit_date', 'subject', 'branch'] as const;
+
+/** The record's source with only the known fields of the right type, or undefined when none is left. */
+export function readSource(raw: unknown): Source | undefined {
+  if (!isObject(raw)) return undefined;
+  const out: Source = {};
+  for (const k of SOURCE_TEXT) if (typeof raw[k] === 'string' && raw[k].trim()) out[k] = raw[k].trim();
+  if (typeof raw.dirty === 'boolean') out.dirty = raw.dirty;
+  if (out.commit) out.commit = out.commit.toLowerCase();
+  return out.commit || out.version ? out : undefined;
+}
+
+/**
+ * The version a source names, as one string: `<name> <commit>` (plus `+dirty` for uncommitted changes), or
+ * `<name> <version>` when no commit was logged. Undefined without a commit or a version.
+ */
+export function sourceKey(raw: unknown): string | undefined {
+  const s = readSource(raw);
+  if (!s) return undefined;
+  const name = s.name ? `${s.name} ` : '';
+  return s.commit ? `${name}${s.commit}${s.dirty ? '+dirty' : ''}` : `${name}${s.version}`;
+}
+
 /** JSON with object keys sorted, so equal definitions give equal text. */
 export function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
@@ -192,11 +239,14 @@ export function withExpected(row: Row, expected: Expected | undefined): Row {
 
 /**
  * One row per answered question of one record, with the record's own labels only.
- * When `definitions` is given, it collects each question version's definition (version id → definition).
+ * When `definitions` is given, it collects each question version's definition (version id → definition);
+ * `sources` likewise collects each source version (key → source as read by readSource).
  */
-export function answerRows(record: DecisionRecord, definitions?: Map<string, unknown>): Row[] {
+export function answerRows(record: DecisionRecord, definitions?: Map<string, unknown>, sources?: Map<string, Source>): Row[] {
   const rows: Row[] = [];
   const model = modelOf(record);
+  const src = sourceKey(record.source);
+  if (src && sources && !sources.has(src)) sources.set(src, readSource(record.source)!);
   const sent = isObject(record.request?.questions) ? record.request.questions : undefined;
   for (const [question, answer] of Object.entries(answersOf(record))) {
     const definition = sent?.[question];
@@ -215,6 +265,7 @@ export function answerRows(record: DecisionRecord, definitions?: Map<string, unk
       ms: record.ms,
       tags: record.tags ?? {},
     };
+    if (src) row.src = src;
     if (answer.type === 'noul') row.p = answer.p;
     else if (answer.type === 'choice') {
       row.p = answer.confidence;
@@ -227,16 +278,17 @@ export function answerRows(record: DecisionRecord, definitions?: Map<string, unk
 
 /**
  * Flattens records into one row per question, joining labels (record labels win over label lines).
- * When `definitions` is given, it collects each question version's definition (version id → definition).
+ * `definitions` and `sources` collect question and source versions, as in answerRows.
  */
 export function toRows(
   records: DecisionRecord[],
   labels: Map<string, Expected> = new Map(),
   definitions?: Map<string, unknown>,
+  sources?: Map<string, Source>,
 ): Row[] {
   const rows: Row[] = [];
   for (const record of records)
-    for (const row of answerRows(record, definitions)) {
+    for (const row of answerRows(record, definitions, sources)) {
       if (row.expected === undefined && row.item !== undefined) withExpected(row, labels.get(labelKey(row.item, row.question)));
       rows.push(row);
     }

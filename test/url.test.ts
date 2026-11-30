@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { describeRuns, emptyView, formatView, parseView, selectRuns, type ViewState } from '../web/url.ts';
+import { pageOf } from '../web/nav.ts';
+import { emptyVersionsView, formatVersions, parseVersions } from '../web/versionsUrl.ts';
 
 const plain = (x: unknown) => JSON.parse(JSON.stringify(x));
 
@@ -58,4 +60,33 @@ test('describeRuns writes the shortest parameters that give the selection back',
     const d = describeRuns(new Set(pick), names);
     assert.deepEqual([...selectRuns(d, names).runs].sort(), pick);
   }
+});
+
+test('Versions page addresses round-trip and keep a plus in a regular expression', () => {
+  assert.equal(pageOf('#versions'), 'versions');
+  assert.equal(pageOf('#versions?g=a'), 'versions');
+  assert.equal(pageOf('#versionsx'), 'dashboard');
+  assert.deepEqual(formatVersions(parseVersions('#versions')), formatVersions(emptyVersionsView()));
+  const v = {
+    ...emptyVersionsView(),
+    by: 'run~/(\\d+\\.\\d+)+/',
+    g: ['icoc 3f9c2e1', 'icoc 8a01b77+dirty'],
+    view: 'compare' as const,
+    a: 'icoc 3f9c2e1',
+    b: 'icoc 8a01b77+dirty',
+    metric: 'brier' as const,
+    q: '/^move/',
+    top: 10,
+    sort: 'ece',
+    filters: [{ key: 'tag:lang', values: ['en'] }],
+  };
+  const hash = formatVersions(v);
+  assert.match(hash, /^versions\?by=run~\//);
+  assert.doesNotMatch(hash, /\+/);
+  assert.deepEqual(parseVersions(`#${hash}`), v);
+  // Typed by hand: + is a plus, unknown values fall back.
+  assert.equal(parseVersions('#versions?by=run~/v(\\d+)/&metric=nope&top=-1').by, 'run~/v(\\d+)/');
+  assert.equal(parseVersions('#versions?by=run~/a+/').by, 'run~/a+/');
+  assert.equal(parseVersions('#versions?metric=nope&top=-1').metric, 'accuracy');
+  assert.equal(parseVersions('#versions?top=-1').top, undefined);
 });

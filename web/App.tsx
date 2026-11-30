@@ -7,7 +7,8 @@ import { Histogram, Reliability, Sweep, useColors } from './charts.tsx';
 import { Help } from './Help.tsx';
 import { pageOf } from './nav.ts';
 import { loadOverview } from './overview.ts';
-import { facet, filterKeys, filterRows, toggleValue, type FilterGroup } from './tags.ts';
+import { Filters } from './Filters.tsx';
+import { facet, filterKeys, filterRows, type FilterGroup } from './tags.ts';
 import { describeRuns, formatView, matcher, parseView, selectRuns, type ViewState } from './url.ts';
 
 /** The view settings below the question that the address carries (see url.ts). */
@@ -150,11 +151,21 @@ export function App() {
   );
   // Tags belong to calls, not runs, so the sidebar filters narrow the answers that were loaded.
   // A filter on something these answers do not have (a tag another question carries) is left aside.
-  const filterable = useMemo(() => filterKeys(selected), [selected]);
+  // A part of the run name (`run~/…/`, from a Versions page link) filters any answers.
+  const filterable = useMemo(
+    () => [...filterKeys(selected), ...filterGroups.filter((g) => g.key.startsWith('run~')).map((g) => g.key)],
+    [selected, filterGroups],
+  );
   const shown = useMemo(
     () => filterRows(selected, filterGroups.filter((g) => filterable.includes(g.key))),
     [selected, filterGroups, filterable],
   );
+
+  // Only the filters these answers can take narrow each other's counts.
+  const filterValues = useMemo(() => {
+    const active = filterGroups.filter((g) => filterable.includes(g.key));
+    return new Map(active.map((g) => [g.key, facet(selected, active, g.key)] as const));
+  }, [selected, filterGroups, filterable]);
 
   if (error) return <div className="empty">Could not load data: {error}</div>;
   if (!data || !runs) return <div className="empty">Loading…</div>;
@@ -171,7 +182,14 @@ export function App() {
     <div className="layout">
       <aside>
         <RunPicker runList={runList} runs={runs} setRuns={setRuns} />
-        <Filters rows={selected} keys={filterable} groups={filterGroups} setGroups={setFilterGroups} />
+        <Filters
+          keys={filterable}
+          groups={filterGroups}
+          setGroups={setFilterGroups}
+          values={filterValues}
+          empty={selected.length ? undefined : 'pick a question to filter its answers'}
+          help={{ guide: 'dashboard', section: 'picking-what-to-look-at' }}
+        />
         <section className="questions">
           <h2>Questions</h2>
           <input
@@ -280,9 +298,11 @@ function QuestionView({
   const features = useMemo(() => {
     const tags = new Set<string>();
     for (const r of rows) for (const k of Object.keys(r.tags)) tags.add(k);
-    const base = ['none', 'run', 'model', 'backend', 'question', ...(rows.some((r) => r.qv) ? ['version'] : [])];
-    return [...base, ...[...tags].sort().map((k) => `tag:${k}`)];
-  }, [rows]);
+    const base = ['none', 'run', 'model', 'backend', 'question', ...(rows.some((r) => r.qv) ? ['version'] : []), ...(rows.some((r) => r.src) ? ['source'] : [])];
+    // A part of the run name (`run~/…/`) only comes from a link, such as one from the Versions page.
+    const runParts = [ui.split, ui.by].filter((f): f is string => !!f && f.startsWith('run~'));
+    return [...base, ...[...tags].sort().map((k) => `tag:${k}`), ...new Set(runParts)];
+  }, [rows, ui.split, ui.by]);
 
   // Settings live in the address (url.ts); anything it has that does not fit this data falls back to the default.
   const t = ui.t ?? usual ?? 0.5;
@@ -529,7 +549,7 @@ function QuestionView({
   );
 }
 
-function Tile({ label, value, hint, tone, help }: { label: string; value: string; hint?: string; tone?: 'yes' | 'no'; help?: string }) {
+export function Tile({ label, value, hint, tone, help }: { label: string; value: string; hint?: string; tone?: 'yes' | 'no'; help?: string }) {
   return (
     <div className="tile" title={hint}>
       <div className="tile-label">
@@ -833,118 +853,5 @@ function RunPicker({
         })}
       </div>
     </section>
-  );
-}
-
-/** Show at most this many values of one feature; a box narrows longer lists. */
-const FILTER_VALUES_SHOWN = 50;
-
-/**
- * Sidebar filters: pick a feature (model, backend, version, tag:<name>, …) from the list to add it, then tick
- * the values to keep. Features and values come from the answers loaded for the current question; each value's
- * count is taken after the other filters.
- */
-function Filters({
-  rows,
-  keys,
-  groups,
-  setGroups,
-}: {
-  rows: Row[];
-  keys: string[];
-  groups: FilterGroup[];
-  setGroups: (g: FilterGroup[]) => void;
-}) {
-  const addable = keys.filter((k) => !groups.some((g) => g.key === k));
-  // Only the filters these answers can take narrow each other's counts.
-  const active = groups.filter((g) => keys.includes(g.key));
-  const update = (key: string, next: FilterGroup | undefined) =>
-    setGroups(next ? groups.map((g) => (g.key === key ? next : g)) : groups.filter((g) => g.key !== key));
-  return (
-    <section className="tags">
-      <h2>
-        Filters
-        <Help guide="dashboard" section="picking-what-to-look-at" />
-      </h2>
-      <select
-        className="filter"
-        value=""
-        disabled={!rows.length || !addable.length}
-        onChange={(e) => e.target.value && setGroups([...groups, { key: e.target.value }])}
-        aria-label="add a filter"
-      >
-        <option value="">{rows.length ? (addable.length ? '+ filter by…' : 'every feature is added') : 'pick a question to filter its answers'}</option>
-        {(rows.length ? addable : []).map((k) => (
-          <option key={k} value={k}>
-            {k}
-          </option>
-        ))}
-      </select>
-      <div className="taglist">
-        {groups.map((g) => (
-          <FilterGroupBox
-            key={g.key}
-            rows={rows}
-            active={active}
-            group={g}
-            known={keys.includes(g.key)}
-            update={(next) => update(g.key, next)}
-          />
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function FilterGroupBox({
-  rows,
-  active,
-  group,
-  known,
-  update,
-}: {
-  rows: Row[];
-  active: FilterGroup[];
-  group: FilterGroup;
-  known: boolean;
-  update: (next: FilterGroup | undefined) => void;
-}) {
-  const values = useMemo(() => (known ? facet(rows, active, group.key) : []), [known, rows, active, group.key]);
-  const [find, setFind] = useState('');
-  const all = values.map(([v]) => v);
-  const on = (v: string) => !group.values || group.values.includes(v);
-  const ticked = all.filter(on).length;
-  const match = matcher(find);
-  const listed = values.filter(([v]) => match(v));
-  return (
-    <div className="taggroup">
-      <div className="taghead">
-        <span className="grow mono" title={group.key}>
-          {group.key}
-        </span>
-        <span className="muted num">{group.values ? `${ticked}/${all.length}` : 'all'}</span>
-        <button className="link" disabled={!group.values} onClick={() => update({ key: group.key })}>
-          all
-        </button>
-        <button className="link" disabled={!!group.values && !group.values.length} onClick={() => update({ key: group.key, values: [] })}>
-          none
-        </button>
-        <button className="remove" title={`remove the ${group.key} filter`} aria-label={`remove the ${group.key} filter`} onClick={() => update(undefined)}>
-          ×
-        </button>
-      </div>
-      {all.length > 8 && <input className="filter" placeholder="find a value, or /regex/" value={find} onChange={(e) => setFind(e.target.value)} />}
-      {listed.slice(0, FILTER_VALUES_SHOWN).map(([v, n]) => (
-        <label key={v} className="check sub">
-          <input type="checkbox" checked={on(v)} onChange={(e) => update(toggleValue(group, all, v, e.target.checked))} />
-          <span className="grow" title={v}>
-            {v}
-          </span>
-          <span className="muted num">{n.toLocaleString()}</span>
-        </label>
-      ))}
-      {listed.length > FILTER_VALUES_SHOWN && <p className="muted sub">{listed.length - FILTER_VALUES_SHOWN} more; narrow them with the box above.</p>}
-      {!known && rows.length > 0 && <p className="muted sub">These answers do not have it; the filter is left aside.</p>}
-    </div>
   );
 }

@@ -44,6 +44,7 @@ function api(): Plugin {
           return s.rowsJson ? s.rowsJson(q) : JSON.stringify(await s.rows(q));
         },
         record: async (id) => (await opened).record(id),
+        summary: async (q) => (await opened).summary(q),
         refresh: async () => {
           const s = await opened;
           return s.refresh ? s.refresh() : { changed: false };

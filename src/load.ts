@@ -10,6 +10,7 @@ import {
   type Expected,
   type LabelLine,
   type Row,
+  type Source,
 } from './format.ts';
 
 export interface Skipped {
@@ -24,6 +25,8 @@ export interface Loaded {
   rows: Row[];
   /** Question definitions as sent, by version id (see Row.qv). */
   definitions: Map<string, unknown>;
+  /** Service versions, by key (see Row.src). */
+  sources: Map<string, Source>;
   /** Lines that were neither a record nor a label, with the reason. */
   skipped: Skipped[];
 }
@@ -86,6 +89,7 @@ export async function load(targets: string[]): Promise<Loaded> {
         },
       });
   const definitions = new Map<string, unknown>();
-  const rows = toRows([...records.values()], labels, definitions);
-  return { records, labels, rows, definitions, skipped };
+  const sources = new Map<string, Source>();
+  const rows = toRows([...records.values()], labels, definitions, sources);
+  return { records, labels, rows, definitions, sources, skipped };
 }

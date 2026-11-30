@@ -5,9 +5,10 @@
  *
  * Errors (exit code 1): lines that are neither a record nor a label, duplicate record ids,
  * and no answers at all. Warnings (exit code 0): records with no readable answer, probabilities
- * outside 0..1, labels that cannot be read for their question, labels for items no record has.
+ * outside 0..1, labels that cannot be read for their question, labels for items no record has, a `source`
+ * without a commit or version.
  */
-import { answersOf } from './format.ts';
+import { answersOf, sourceKey } from './format.ts';
 import { jsonlFiles, load } from './load.ts';
 
 export interface Problem {
@@ -47,6 +48,8 @@ export async function check(targets: string[]): Promise<CheckReport> {
     const answers = answersOf(record);
     if (!Object.keys(answers).length && !record.error)
       warnings.push({ where: record.id!, message: 'no readable answer (see "Answers" in docs/format.md)' });
+    if (record.source !== undefined && !sourceKey(record.source))
+      warnings.push({ where: record.id!, message: 'source has no commit or version, so it names no version (see "Source" in docs/format.md)' });
     for (const [q, a] of Object.entries(answers)) {
       const p = a.type === 'noul' ? a.p : a.type === 'choice' ? a.confidence : undefined;
       if (outOfRange(p)) warnings.push({ where: record.id!, message: `${q}: probability ${p} is outside 0..1` });

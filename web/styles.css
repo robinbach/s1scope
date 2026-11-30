@@ -950,3 +950,105 @@ pre {
   color: var(--accent);
   border-color: var(--accent);
 }
+
+/* Versions page */
+.vp-groups {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 0 1 auto;
+  max-height: 42vh;
+}
+.vp-groups h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.vp-groups h2 .link {
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.vp-groups h2 .muted:first-of-type {
+  margin-right: auto;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+}
+.vp-by .filter {
+  font-size: 13px;
+}
+.vp-group {
+  align-items: flex-start;
+}
+.vp-group input {
+  margin-top: 3px;
+}
+.vp-label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.vp-title {
+  overflow-wrap: anywhere;
+}
+.vp-sub {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+}
+.vp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.vp-head h2 {
+  font-size: 18px;
+}
+.vp-scroll {
+  overflow-x: auto;
+}
+.vp-matrix th.vp-col {
+  text-align: right;
+  white-space: nowrap;
+}
+.vp-matrix tbody tr {
+  cursor: default;
+}
+.vp-cell {
+  white-space: nowrap;
+}
+.vp-cell a,
+.vp-cell > span:first-child {
+  color: inherit;
+  text-decoration: none;
+}
+.vp-cell a:hover {
+  text-decoration: underline;
+}
+.vp-cell .vp-sub {
+  display: inline;
+  margin-left: 6px;
+}
+td.num,
+th.num {
+  text-align: right;
+}
+.vp-questions th .link,
+.vp-questions th {
+  font-size: 12px;
+}
+.link.active {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.vp-questions a,
+.vp-compare a {
+  color: inherit;
+}
+@media (max-width: 760px) {
+  .vp-groups {
+    max-height: 300px;
+  }
+}

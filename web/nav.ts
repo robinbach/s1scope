@@ -1,20 +1,25 @@
 /**
- * Pages of the viewer. The dashboard keeps its view in the address after `#` (see url.ts). The docs live
- * under `#docs`: `#docs` is the list of guides, `#docs/<guide>` one guide, `#docs/<guide>/<heading>` a
- * section of it. The dashboard's view parameters never produce an address starting with `docs`.
+ * Pages of the viewer. The dashboard keeps its view in the address after `#` (see url.ts). The Versions page
+ * lives under `#versions`, with its view after a `?` (see versionsUrl.ts). The docs live under `#docs`: `#docs`
+ * is the list of guides, `#docs/<guide>` one guide, `#docs/<guide>/<heading>` a section of it. The dashboard's
+ * view parameters never produce an address starting with `docs` or `versions`.
  */
-export type Page = 'dashboard' | 'docs';
+export type Page = 'dashboard' | 'versions' | 'docs';
 
 export const pages: { page: Page; label: string }[] = [
   { page: 'dashboard', label: 'Dashboard' },
+  { page: 'versions', label: 'Versions' },
   { page: 'docs', label: 'Document' },
 ];
 
 export const docsHash = 'docs';
+export const versionsHash = 'versions';
 
 export function pageOf(hash: string): Page {
   const h = hash.replace(/^#/, '');
-  return h === docsHash || h.startsWith(`${docsHash}/`) ? 'docs' : 'dashboard';
+  if (h === docsHash || h.startsWith(`${docsHash}/`)) return 'docs';
+  if (h === versionsHash || h.startsWith(`${versionsHash}?`)) return 'versions';
+  return 'dashboard';
 }
 
 /** The guide and section an address under `#docs` points to. */

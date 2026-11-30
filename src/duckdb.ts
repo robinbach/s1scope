@@ -11,6 +11,7 @@
  *   answers      answered question of a call, with the record's own label
  *   labels       label line
  *   definitions  question version: id → definition as sent
+ *   sources      service version: key (Row.src) → source as read by readSource
  *   skipped      line that was neither a record nor a label
  *   rows         answers joined with label lines, with y derived; rebuilt after every change.
  *                Same meaning as Row in format.ts; test/store.test.ts checks both give the same rows.
@@ -18,13 +19,62 @@
 import { mkdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { DuckDBInstance, listValue, type DuckDBAppender, type DuckDBConnection } from '@duckdb/node-api';
-import type { Overview, QuestionCount, RowQuery, RowResult, RunSummary, Store } from './api.ts';
-import { answerRows, type DecisionRecord } from './format.ts';
+import {
+  SUMMARY_BINS,
+  type FilterSpec,
+  type Overview,
+  type QuestionCount,
+  type RowQuery,
+  type RowResult,
+  type RunSummary,
+  type Store,
+  type SummaryCell,
+  type SummaryQuery,
+  type SummaryResult,
+} from './api.ts';
+import { answerRows, type DecisionRecord, type Source } from './format.ts';
 import { jsonlFiles, readLog } from './load.ts';
+import { runPattern } from './stats.ts';
 import { byName } from './store.ts';
+import { DEFAULT_BY, emptyCell, finish } from './summary.ts';
+
+const byText = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+
+/** Builds SQL with numbered parameters. */
+class Sql {
+  values: unknown[] = [];
+  param(v: unknown) {
+    this.values.push(v);
+    return `$${this.values.length}`;
+  }
+
+  /** A feature of a row of `rows`, as featureOf (stats.ts) gives it. */
+  feature(key: string): string {
+    if (key === 'run' || key === 'question') return key;
+    if (key === 'model' || key === 'backend') return `coalesce(${key}, '(none)')`;
+    if (key === 'version') return `coalesce(qv, '(no request)')`;
+    if (key === 'source') return `coalesce(src, '(unknown)')`;
+    if (key.startsWith('tag:')) return `coalesce(json_extract_string(tags, ${this.param(`$.${JSON.stringify(key.slice(4))}`)}), '(none)')`;
+    if (key.startsWith('run~')) {
+      const { re, group } = runPattern(key);
+      if (!re) return `'(none)'`;
+      const pattern = this.param(re.source);
+      return `CASE WHEN regexp_matches(run, ${pattern}) THEN regexp_extract(run, ${pattern}, ${group}) ELSE '(none)' END`;
+    }
+    return `''`;
+  }
+
+  /** The condition every active filter puts on a row, optionally leaving one out. */
+  filters(filters: FilterSpec[], ignore?: string): string {
+    const parts = filters
+      .filter((g) => g.values && g.key !== ignore)
+      .map((g) => (g.values!.length ? `list_contains(${this.param(listValue(g.values!))}, ${this.feature(g.key)})` : 'false'));
+    return parts.length ? parts.join(' AND ') : 'true';
+  }
+}
 
 /** Bump when a table or a derived column changes: the index is then rebuilt from the files. */
-const SCHEMA = '1';
+const SCHEMA = '2';
 
 const TABLES = `
 CREATE TABLE IF NOT EXISTS meta (key VARCHAR PRIMARY KEY, value VARCHAR);
@@ -33,9 +83,10 @@ CREATE TABLE IF NOT EXISTS records (file VARCHAR, line INTEGER, id VARCHAR, run 
 CREATE TABLE IF NOT EXISTS answers (
   file VARCHAR, line INTEGER, ord INTEGER, id VARCHAR, run VARCHAR, item VARCHAR, question VARCHAR, type VARCHAR,
   p DOUBLE, choice VARCHAR, value DOUBLE, expected VARCHAR, threshold DOUBLE, qv VARCHAR, model VARCHAR,
-  backend VARCHAR, ms DOUBLE, tags VARCHAR);
+  backend VARCHAR, ms DOUBLE, tags VARCHAR, src VARCHAR);
 CREATE TABLE IF NOT EXISTS labels (file VARCHAR, line INTEGER, item VARCHAR, question VARCHAR, expected VARCHAR);
 CREATE TABLE IF NOT EXISTS definitions (qv VARCHAR PRIMARY KEY, json VARCHAR);
+CREATE TABLE IF NOT EXISTS sources (key VARCHAR PRIMARY KEY, json VARCHAR);
 CREATE TABLE IF NOT EXISTS skipped (file VARCHAR, line INTEGER, reason VARCHAR);
 `;
 
@@ -63,7 +114,7 @@ SELECT file, line, ord, id, run, item, question, type, p, choice, value, e AS ex
     END
     WHEN type = 'choice' THEN (CASE WHEN json_type(e) = 'VARCHAR' THEN e->>'$' ELSE e END) = choice
   END AS y,
-  threshold, qv, model, backend, ms, tags
+  threshold, qv, model, backend, ms, tags, src
 FROM j`;
 
 export interface SyncReport {
@@ -97,7 +148,7 @@ async function sync(db: DuckDBConnection, targets: string[]): Promise<SyncReport
   const key = `${SCHEMA}|${process.cwd()}`;
   const [meta] = await readAll<{ value: string }>(db, `SELECT value FROM meta WHERE key = 'schema'`).catch(() => []);
   if (meta?.value !== key) {
-    for (const t of ['meta', 'files', 'records', 'answers', 'labels', 'definitions', 'skipped', 'rows'])
+    for (const t of ['meta', 'files', 'records', 'answers', 'labels', 'definitions', 'sources', 'skipped', 'rows'])
       await db.run(`DROP TABLE IF EXISTS ${t}`);
     await db.run(TABLES);
     await db.run(`INSERT INTO meta VALUES ('schema', $1)`, [key]);
@@ -135,11 +186,13 @@ async function sync(db: DuckDBConnection, targets: string[]): Promise<SyncReport
 
   const ids = new Set((await readAll<{ id: string }>(db, 'SELECT id FROM records')).map((r) => r.id));
   const versions = new Set((await readAll<{ qv: string }>(db, 'SELECT qv FROM definitions')).map((r) => r.qv));
+  const sourceKeys = new Set((await readAll<{ key: string }>(db, 'SELECT key FROM sources')).map((r) => r.key));
   const app = {
     records: await db.createAppender('records'),
     answers: await db.createAppender('answers'),
     labels: await db.createAppender('labels'),
     definitions: await db.createAppender('definitions'),
+    sources: await db.createAppender('sources'),
     skipped: await db.createAppender('skipped'),
     files: await db.createAppender('files'),
   };
@@ -153,18 +206,24 @@ async function sync(db: DuckDBConnection, targets: string[]): Promise<SyncReport
         ids.add(record.id);
         put(app.records, file, { int: line }, record.id, record.run, JSON.stringify(record));
         const definitions = new Map<string, unknown>();
-        answerRows(record, definitions).forEach((r, ord) => {
+        const sources = new Map<string, Source>();
+        answerRows(record, definitions, sources).forEach((r, ord) => {
           const expected = r.expected === undefined ? undefined : JSON.stringify(r.expected);
           put(
             app.answers,
             file, { int: line }, { int: ord }, r.id, r.run, r.item, r.question, r.type, r.p, r.choice, r.value,
-            expected, r.threshold, r.qv, r.model, r.backend, r.ms, JSON.stringify(r.tags),
+            expected, r.threshold, r.qv, r.model, r.backend, r.ms, JSON.stringify(r.tags), r.src,
           );
         });
         for (const [qv, def] of definitions)
           if (!versions.has(qv)) {
             versions.add(qv);
             put(app.definitions, qv, JSON.stringify(def));
+          }
+        for (const [key, src] of sources)
+          if (!sourceKeys.has(key)) {
+            sourceKeys.add(key);
+            put(app.sources, key, JSON.stringify(src));
           }
       },
       label(l, line) {
@@ -189,7 +248,7 @@ async function sync(db: DuckDBConnection, targets: string[]): Promise<SyncReport
 
 // The rows table as the API returns it. DuckDB writes the JSON itself, which is several times faster
 // than building objects in JS; json_merge_patch onto {} drops NULL fields, so unset fields are left out as in Row.
-const ROW_FIELDS = ['id', 'run', 'item', 'question', 'type', 'p', 'choice', 'value', 'expected', 'y', 'threshold', 'qv', 'model', 'backend', 'ms', 'tags'];
+const ROW_FIELDS = ['id', 'run', 'item', 'question', 'type', 'p', 'choice', 'value', 'expected', 'y', 'threshold', 'qv', 'model', 'backend', 'ms', 'tags', 'src'];
 const ROW_OBJECT = `json_object(${ROW_FIELDS.map((f) => `'${f}', ${f === 'expected' || f === 'tags' ? `${f}::JSON` : f}`).join(', ')})`;
 const ROWS_JSON = (runs: boolean) => `
 SELECT coalesce('[' || string_agg(json_merge_patch('{}', ${ROW_OBJECT})::VARCHAR, ',' ORDER BY file, line, ord) || ']', '[]') AS rows,
@@ -299,6 +358,100 @@ export class DuckStore implements Store {
   private async recordNow(id: string): Promise<DecisionRecord | undefined> {
     const [r] = await readAll<{ json: string }>(this.db, 'SELECT json FROM records WHERE id = $1 LIMIT 1', [id]);
     return r && JSON.parse(r.json);
+  }
+
+  summary(query: SummaryQuery): Promise<SummaryResult> {
+    return this.exclusive(() => this.summaryNow(query));
+  }
+
+  private async summaryNow(query: SummaryQuery): Promise<SummaryResult> {
+    const by = query.by || DEFAULT_BY;
+    const filters = query.filters ?? [];
+    // Each query numbers its own parameters, so each builds its own copy of the filtered rows.
+    const base = () => {
+      const q = new Sql();
+      const sql = `WITH f AS (SELECT ${q.feature(by)} AS g, question, type, p, y, coalesce(threshold, 0.5) AS t, run
+                              FROM rows WHERE ${q.filters(filters)})`;
+      return { q, sql };
+    };
+
+    let { q, sql } = base();
+    const counted = await readAll<Omit<SummaryCell, 'bins' | 'group'> & { g: string }>(
+      this.db,
+      `${sql} SELECT g, question, type, count(*)::INTEGER AS n, count(y)::INTEGER AS labeled,
+         count(*) FILTER (WHERE p IS NOT NULL AND y AND p >= t)::INTEGER AS tp,
+         count(*) FILTER (WHERE p IS NOT NULL AND NOT y AND p >= t)::INTEGER AS fp,
+         count(*) FILTER (WHERE p IS NOT NULL AND y AND p < t)::INTEGER AS fn,
+         count(*) FILTER (WHERE p IS NOT NULL AND NOT y AND p < t)::INTEGER AS tn,
+         coalesce(sum(pow(p - y::INTEGER, 2)) FILTER (WHERE p IS NOT NULL AND y IS NOT NULL), 0)::DOUBLE AS sq
+       FROM f GROUP BY ALL`,
+      q.values,
+    );
+    const cells = new Map<string, SummaryCell>();
+    const keyOf = (g: string, question: string, type: string) => `${g}\u0000${question}\u0000${type}`;
+    for (const { g, ...c } of counted) {
+      const cell = emptyCell(g, c.question, c.type);
+      cells.set(keyOf(g, c.question, c.type), { ...cell, ...c, group: g, bins: cell.bins });
+    }
+
+    ({ q, sql } = base());
+    const bins = await readAll<{ g: string; question: string; type: string; b: number; n: number; sp: number; pos: number }>(
+      this.db,
+      `${sql} SELECT g, question, type, least(${SUMMARY_BINS - 1}, greatest(0, floor(p * ${SUMMARY_BINS})))::INTEGER AS b,
+         count(*)::INTEGER AS n, sum(p)::DOUBLE AS sp, count(*) FILTER (WHERE y)::INTEGER AS pos
+       FROM f WHERE p IS NOT NULL AND y IS NOT NULL GROUP BY ALL`,
+      q.values,
+    );
+    for (const b of bins) {
+      const c = cells.get(keyOf(b.g, b.question, b.type))!;
+      c.bins.n[b.b] = b.n;
+      c.bins.p[b.b] = b.sp;
+      c.bins.pos[b.b] = b.pos;
+    }
+
+    ({ q, sql } = base());
+    const groups = await readAll<{ g: string; n: number; labeled: number; runCount: number; runs: string[] }>(
+      this.db,
+      `${sql} SELECT g, count(*)::INTEGER AS n, count(y)::INTEGER AS labeled, count(DISTINCT run)::INTEGER AS runCount,
+         list(DISTINCT run) AS runs FROM f GROUP BY g`,
+      q.values,
+    );
+    const sources = new Map<string, Source>();
+    if (by === 'source' && groups.length)
+      for (const s of await readAll<{ key: string; json: string }>(this.db, 'SELECT key, json FROM sources WHERE list_contains($1, key)', [
+        listValue(groups.map((g) => g.g)),
+      ]))
+        sources.set(s.key, JSON.parse(s.json));
+
+    // Facets: within the selected groups only.
+    const scope = (s: Sql) =>
+      query.groups ? (query.groups.length ? `list_contains(${s.param(listValue(query.groups))}, ${s.feature(by)})` : 'false') : 'true';
+    const tq = new Sql();
+    const tags = await readAll<{ k: string }>(this.db, `SELECT DISTINCT unnest(json_keys(tags::JSON)) AS k FROM rows WHERE ${scope(tq)}`, tq.values);
+    const keys = ['model', 'backend', ...tags.map((t) => t.k).sort(byText).map((k) => `tag:${k}`)].filter((k) => k !== by);
+    const facets: SummaryResult['facets'] = [];
+    for (const key of keys) {
+      const fq = new Sql();
+      const v = fq.feature(key);
+      const where = scope(fq);
+      const others = fq.filters(filters, key);
+      const values = await readAll<{ v: string; c: number }>(
+        this.db,
+        `SELECT ${v} AS v, count(*) FILTER (WHERE ${others})::INTEGER AS c FROM rows WHERE ${where} GROUP BY ALL`,
+        fq.values,
+      );
+      facets.push({ key, values: values.map((x) => [x.v, x.c]) });
+    }
+
+    return finish({
+      by,
+      groups: groups.map(({ g, ...rest }) => {
+        const source = sources.get(g);
+        return { group: g, ...rest, ...(source ? { source } : {}) };
+      }),
+      cells: [...cells.values()],
+      facets,
+    });
   }
 
   close() {

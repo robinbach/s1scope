@@ -40,6 +40,7 @@ The full format is in `$S1SCOPE/docs/format.md`. What matters most:
 | `thresholds` | the thresholds your application really uses, per question. |
 | `request.questions` | the question definitions as sent. The viewer fingerprints them so different wordings are not pooled. |
 | `tags` | flat `string`, `number` or `boolean` values to filter and split by (variant, language, repetition…). |
+| `source` | the application under test at the version it ran: `{"name", "version", "commit", "commit_date", …}`. The Versions page groups by its commit. Record it when the test runs (from git), never at conversion time. |
 
 Conventions that save trouble:
 
@@ -58,7 +59,7 @@ node "$S1SCOPE/dist/src/cli.js" check <logs-folder> --json   # for scripts
 `check` prints records, answers and labeled answers per run, then problems. Exit code 1 means errors: lines that
 are not JSON or are neither a record nor a label, duplicate ids, or no answers at all. Warnings do not fail it but
 usually mean a converter bug: records with no readable answer, probabilities outside 0..1, a yes/no label that is
-not a yes/no, labels for items that no record has. Fix the converter until it prints `OK` and the per-run counts
+not a yes/no, labels for items that no record has, a `source` with neither a commit nor a version. Fix the converter until it prints `OK` and the per-run counts
 match what you converted.
 
 ## 4. View
@@ -73,8 +74,8 @@ add that folder to `.gitignore` if you keep it there. New or changed files show 
 To point the person at a specific view, build a link: `#q=<question>&runs=<text or /regex/>&t=<threshold>&split=tag:<name>`,
 or `#view=compare&by=run&a=<run A>&b=<run B>`. All parameters are in `$S1SCOPE/docs/reference.md`.
 
-For numbers without the page, the same server answers `GET /api/overview` and `POST /api/rows`
-(`{"questions": ["q"], "runs": ["…"]}`); see `$S1SCOPE/docs/api.md`.
+For numbers without the page, the same server answers `GET /api/overview`, `POST /api/rows`
+(`{"questions": ["q"], "runs": ["…"]}`) and `POST /api/summary` (every question per version); see `$S1SCOPE/docs/api.md`.
 
 ## Install this skill in another repository
 
