@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Overview, RowQuery, RowResult } from '../src/api.ts';
 import type { DecisionRecord, Row } from '../src/format.ts';
-import { brier, confusion, ece, featureOf, labeled, usualThreshold } from '../src/stats.ts';
+import { auroc, brier, confusion, ece, featureOf, labeled, usualThreshold } from '../src/stats.ts';
 import { CompareView, type CompareLink } from './Compare.tsx';
-import { Histogram, Reliability, Sweep, useColors } from './charts.tsx';
+import { Histogram, Reliability, Roc, Sweep, useColors } from './charts.tsx';
+import { Confusion } from './Confusion.tsx';
 import { Help } from './Help.tsx';
 import { pageOf } from './nav.ts';
 import { loadOverview } from './overview.ts';
@@ -449,6 +450,7 @@ function QuestionView({
               <Tile label="Accuracy when trusted" value={pct(c.precision)} />
             </>
           )}
+          <Tile label="AUROC" value={fmt(auroc(points), 3)} hint="chance a positive outranks a negative; 0.5 = random" help="roc-curve-and-confusion-matrix" />
           <Tile label="Brier" value={fmt(brier(points), 3)} hint="mean (p − y)², lower is better" help="tiles" />
           <Tile label="ECE" value={fmt(ece(points), 3)} hint="10-bin expected calibration error" help="tiles" />
         </div>
@@ -462,6 +464,24 @@ function QuestionView({
         </figcaption>
         <Histogram rows={rows} t={t} split={split} words={words} colors={colors} yScale={yScale} />
       </figure>
+
+      {points.length > 0 && (
+        <div className="pair">
+          <figure>
+            <figcaption>
+              ROC curve{split !== 'none' ? `, one curve per ${split}` : ''}: TPR vs FPR at every threshold (click to pick one){' '}
+              <Help guide="dashboard" section="roc-curve-and-confusion-matrix" />
+            </figcaption>
+            <Roc rows={rows} t={t} split={split} colors={colors} onPick={setT} />
+          </figure>
+          <figure>
+            <figcaption>
+              Confusion matrix at t = {t.toFixed(2)} <Help guide="dashboard" section="roc-curve-and-confusion-matrix" />
+            </figcaption>
+            <Confusion points={points} t={t} type={type === 'choice' ? 'choice' : 'noul'} />
+          </figure>
+        </div>
+      )}
 
       {points.length > 0 && (
         <div className="pair">

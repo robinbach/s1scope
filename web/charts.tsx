@@ -2,7 +2,7 @@ import * as Plot from '@observablehq/plot';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Pair } from '../src/compare.ts';
 import type { Row } from '../src/format.ts';
-import { featureOf, labeled, reliability, sweep } from '../src/stats.ts';
+import { auroc, confusion, featureOf, labeled, reliability, roc, sweep } from '../src/stats.ts';
 
 export interface Colors {
   yes: string;
@@ -230,6 +230,119 @@ export function Sweep({ rows, t, split, words, colors }: { rows: Row[]; t: numbe
   );
   return <div ref={ref} className="chart" />;
 }
+
+/** Rows by group label (see grouper), largest groups first. */
+function byGroup(rows: Row[], split: string) {
+  const group = grouper(rows, split);
+  const out = new Map<string, Row[]>();
+  for (const r of rows) {
+    const g = group(r);
+    const list = out.get(g);
+    if (list) list.push(r);
+    else out.set(g, [r]);
+  }
+  return [...out].sort((a, b) => (a[0] === '(other)' ? 1 : b[0] === '(other)' ? -1 : b[1].length - a[1].length));
+}
+
+const fmtT = (t: number) => (Number.isFinite(t) ? t.toFixed(2) : '∞');
+
+/**
+ * ROC curve: true positive rate against false positive rate at every threshold. With a split, the groups are
+ * drawn on top of each other (not in facets) so their curves can be compared; each legend entry carries its AUROC.
+ * The dot on each curve is the current threshold. Clicking the chart picks the threshold under the pointer.
+ */
+export function Roc({
+  rows,
+  t,
+  split,
+  colors,
+  onPick,
+}: {
+  rows: Row[];
+  t: number;
+  split: string;
+  colors: Colors;
+  onPick?: (t: number) => void;
+}) {
+  const curves = useMemo(
+    () =>
+      byGroup(rows, split)
+        .map(([g, rs]) => {
+          const pts = labeled(rs);
+          const area = auroc(pts);
+          const c = confusion(pts, t);
+          const name = split === 'none' ? 'all' : g;
+          return {
+            name,
+            key: area === undefined ? name : `${name} · AUROC ${area.toFixed(3)}`,
+            area,
+            curve: roc(pts),
+            at: { fpr: c.fp + c.tn ? c.fp / (c.fp + c.tn) : 0, tpr: c.tp + c.fn ? c.tp / (c.tp + c.fn) : 0 },
+          };
+        })
+        .filter((c) => c.curve.length),
+    [rows, split, t],
+  );
+  const single = curves.length === 1;
+  const ref = usePlot(
+    (width) => {
+      if (!curves.length) return null;
+      const size = Math.min(width, 520);
+      const line = curves.flatMap((c) => c.curve.map((d) => ({ ...d, key: c.key })));
+      const dots = curves.map((c) => ({ ...c.at, key: c.key }));
+      const svg = Plot.plot({
+        ...common(colors),
+        width: size,
+        height: size,
+        x: { domain: [0, 1], label: 'false positive rate (FPR)', grid: true },
+        y: { domain: [0, 1], label: 'true positive rate (TPR, recall)', grid: true },
+        color: single ? undefined : { domain: curves.map((c) => c.key), legend: true },
+        marks: [
+          // A model that guesses at random sits on the diagonal: AUROC 0.5.
+          Plot.line([[0, 0], [1, 1]], { stroke: colors.muted, strokeDasharray: '3,3' }),
+          Plot.text([[0.6, 0.6]], { text: () => 'random · 0.5', fill: colors.muted, rotate: -45, dy: -6 }),
+          ...(single
+            ? [
+                // The area under the curve as one closed shape: along the curve, then down the right edge and back.
+                Plot.line([...line, { t: -Infinity, fpr: 1, tpr: 0, key: '' }], { x: 'fpr', y: 'tpr', fill: colors.yes, fillOpacity: 0.15, stroke: null }),
+                Plot.line(line, { x: 'fpr', y: 'tpr', stroke: colors.yes, strokeWidth: 2 }),
+                Plot.text([curves[0]], {
+                  x: 0.62,
+                  y: 0.25,
+                  text: (c: (typeof curves)[number]) => `AUROC ${c.area!.toFixed(3)}`,
+                  fill: colors.yes,
+                  fontSize: 14,
+                  fontWeight: 600,
+                }),
+                Plot.dot(dots, { x: 'fpr', y: 'tpr', r: 6, fill: colors.yes, stroke: 'var(--surface-1)', strokeWidth: 2 }),
+              ]
+            : [
+                Plot.line(line, { x: 'fpr', y: 'tpr', stroke: 'key', z: 'key', strokeWidth: 2 }),
+                Plot.dot(dots, { x: 'fpr', y: 'tpr', r: 5, fill: 'key', stroke: 'var(--surface-1)', strokeWidth: 2 }),
+              ]),
+          Plot.tip(
+            line,
+            Plot.pointer({
+              x: 'fpr',
+              y: 'tpr',
+              title: (d: (typeof line)[number]) =>
+                `${single ? '' : `${d.key}\n`}threshold ${fmtT(d.t)}\nFPR ${d.fpr.toFixed(3)}\nTPR ${d.tpr.toFixed(3)}${onPick ? '\nclick to use this threshold' : ''}`,
+            }),
+          ),
+        ],
+      });
+      if (onPick)
+        svg.addEventListener('click', () => {
+          const v = (svg as unknown as { value?: RocPointWithKey }).value;
+          if (v && Number.isFinite(v.t)) onPick(v.t);
+        });
+      return svg;
+    },
+    [curves, colors, single],
+  );
+  return <div ref={ref} className="chart" data-testid="roc" />;
+}
+type RocPointWithKey = { t: number; fpr: number; tpr: number; key: string };
 
 /** One dot per lined-up sample: p on side A against p on side B. */
 export function PairScatter({

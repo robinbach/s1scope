@@ -304,6 +304,65 @@ figcaption {
   grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
   gap: 18px;
 }
+.confusion {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 13px;
+}
+.cm {
+  border-collapse: separate;
+  border-spacing: 4px;
+}
+.cm th {
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-align: left;
+  font-size: 12px;
+  padding: 0 6px;
+}
+.cm-cell {
+  border-radius: 6px;
+  padding: 8px 10px;
+  min-width: 92px;
+  text-align: center;
+}
+.cm-cell span {
+  display: block;
+}
+.cm-cell.cm-ok {
+  background: color-mix(in srgb, var(--series-yes) 16%, transparent);
+}
+.cm-cell.cm-bad {
+  background: color-mix(in srgb, var(--series-no) 16%, transparent);
+}
+.cm-name {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.cm-n {
+  font-size: 20px;
+  font-weight: 600;
+}
+.cm-share {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.cm-total {
+  text-align: center;
+  color: var(--text-secondary);
+}
+.rates {
+  border-collapse: collapse;
+}
+.rates th {
+  text-align: left;
+  font-weight: 500;
+  padding: 2px 12px 2px 0;
+}
+.rates td {
+  padding: 2px 12px 2px 0;
+}
 .chart {
   width: 100%;
   overflow-x: auto;

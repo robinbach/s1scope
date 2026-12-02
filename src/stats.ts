@@ -75,6 +75,47 @@ export function sweep(points: Point[], step = 0.01) {
   return out;
 }
 
+export interface RocPoint {
+  /** Threshold: rows with p >= t are accepted. Infinity for the start of the curve (nothing accepted). */
+  t: number;
+  /** False positive rate: FP / (FP + TN). */
+  fpr: number;
+  /** True positive rate (recall): TP / (TP + FN). */
+  tpr: number;
+}
+
+/**
+ * The ROC curve: one point per distinct p, from the highest threshold (nothing accepted, (0, 0)) down to the
+ * lowest (everything accepted, (1, 1)). Rows with equal p move together, so ties give a diagonal step.
+ * Empty when either class is missing, since one of the rates is then undefined.
+ */
+export function roc(points: Point[]): RocPoint[] {
+  const pos = points.filter((d) => d.y).length;
+  const neg = points.length - pos;
+  if (!pos || !neg) return [];
+  const sorted = [...points].sort((a, b) => b.p - a.p);
+  const out: RocPoint[] = [{ t: Infinity, fpr: 0, tpr: 0 }];
+  let tp = 0, fp = 0;
+  for (let i = 0; i < sorted.length; ) {
+    const t = sorted[i].p;
+    for (; i < sorted.length && sorted[i].p === t; i++) sorted[i].y ? tp++ : fp++;
+    out.push({ t, fpr: fp / neg, tpr: tp / pos });
+  }
+  return out;
+}
+
+/**
+ * Area under the ROC curve (trapezoids, so ties count half). Equals the chance that a random positive gets a
+ * higher p than a random negative. 0.5 is a coin flip, 1 a perfect ranking.
+ */
+export function auroc(points: Point[]) {
+  const curve = roc(points);
+  if (!curve.length) return undefined;
+  let area = 0;
+  for (let i = 1; i < curve.length; i++) area += ((curve[i].fpr - curve[i - 1].fpr) * (curve[i].tpr + curve[i - 1].tpr)) / 2;
+  return area;
+}
+
 /** The threshold most rows use, or undefined when no row carries one. */
 export function usualThreshold(rows: Row[]) {
   const counts = new Map<number, number>();

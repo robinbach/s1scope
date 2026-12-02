@@ -119,6 +119,40 @@ test('picking a question shows its answers and tiles', async () => {
   assert.match(await hash(), /q=urgent/);
 });
 
+test('the ROC curve and confusion matrix follow the threshold, and a click on the curve picks one', async () => {
+  await open('q=urgent&t=0.5');
+  await expectAnswers(2 * ITEMS);
+  const matrix = page.locator('[data-testid=confusion]');
+  const cell = (name: string) => matrix.locator('.cm-cell', { hasText: name }).locator('.cm-n');
+  const counts = async () => Promise.all(['TP', 'FN', 'FP', 'TN'].map(async (n) => Number(await cell(n).innerText())));
+  const atHalf = await counts();
+  assert.equal(atHalf.reduce((a, b) => a + b), 2 * ITEMS);
+  assert.match(await page.locator('.tile', { hasText: 'AUROC' }).innerText(), /0\.\d{3}|1\.000/);
+
+  // A lower threshold accepts more: true and false positives can only grow.
+  await open('q=urgent&t=0.1');
+  await expectAnswers(2 * ITEMS);
+  const [tp, , fp] = await counts();
+  assert.ok(tp >= atHalf[0] && fp > atHalf[2], `${tp}/${fp} vs ${atHalf}`);
+
+  // The top right of the curve is the lowest threshold: everything accepted.
+  const svg = page.locator('[data-testid=roc] svg').first();
+  await svg.scrollIntoViewIfNeeded();
+  const box = (await svg.boundingBox())!;
+  await page.mouse.move(box.x + box.width - 22, box.y + 22);
+  await page.mouse.click(box.x + box.width - 22, box.y + 22);
+  await page.waitForFunction(() => !/[#&]t=0\.1(&|$)/.test(location.hash));
+  assert.equal(await cell('FN').innerText(), '0');
+  assert.equal(await cell('TN').innerText(), '0');
+
+  // Split by: one curve per group on the same chart, each with its AUROC in the legend.
+  await open('q=urgent&split=model');
+  await expectAnswers(2 * ITEMS);
+  const legend = await page.locator('[data-testid=roc]').innerText();
+  assert.match(legend, /m-small · AUROC/);
+  assert.match(legend, /m-large · AUROC/);
+});
+
 test('sidebar filters narrow the answers, count values after the other filters, and survive a reload', async () => {
   await open('q=urgent');
   await expectAnswers(2 * ITEMS);

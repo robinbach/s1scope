@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Row } from '../src/format.ts';
-import { brier, confusion, ece, featureOf, reliability, sweep, usualThreshold } from '../src/stats.ts';
+import { auroc, brier, confusion, ece, featureOf, reliability, roc, sweep, usualThreshold } from '../src/stats.ts';
 
 const pts = [
   { p: 0.9, y: true },
@@ -56,4 +56,18 @@ test('usual threshold and features', () => {
   assert.equal(featureOf(run('matrix 0.0.79'), 'run~/matrix/'), 'matrix');
   assert.equal(featureOf(run('persona x'), 'run~/(\\d+\\.\\d+)/'), '(none)');
   assert.equal(featureOf(run('x'), 'run~/(/'), '(none)');
+});
+
+test('ROC curve and AUROC', () => {
+  const curve = roc(pts);
+  assert.deepEqual(curve[0], { t: Infinity, fpr: 0, tpr: 0 });
+  assert.deepEqual(curve.at(-1), { t: 0.1, fpr: 1, tpr: 1 });
+  assert.deepEqual(curve.map((c) => [c.fpr, c.tpr]), [[0, 0], [0, 0.5], [0.5, 0.5], [0.5, 1], [1, 1]]);
+  // 3 of the 4 positive/negative pairs are ordered right.
+  assert.equal(auroc(pts), 0.75);
+  assert.equal(auroc([{ p: 0.9, y: true }, { p: 0.1, y: false }]), 1);
+  // Ties count half: equal p for both classes is a coin flip.
+  assert.equal(auroc([{ p: 0.5, y: true }, { p: 0.5, y: false }]), 0.5);
+  assert.equal(auroc([{ p: 0.5, y: true }]), undefined);
+  assert.deepEqual(roc([]), []);
 });
