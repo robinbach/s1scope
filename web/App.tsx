@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Overview, RowQuery, RowResult } from '../src/api.ts';
 import type { DecisionRecord, Row } from '../src/format.ts';
-import { auroc, brier, confusion, ece, featureOf, labeled, usualThreshold } from '../src/stats.ts';
+import { auroc, brier, brierBaseline, confusion, ece, featureOf, labeled, usualThreshold, type Point } from '../src/stats.ts';
 import { CompareView, type CompareLink } from './Compare.tsx';
 import { Histogram, Reliability, Roc, Sweep, useColors } from './charts.tsx';
 import { Confusion } from './Confusion.tsx';
@@ -18,6 +18,14 @@ const uiOf = (v: ViewState): Ui => ({ view: v.view, by: v.by, a: v.a, b: v.b, t:
 
 const fmt = (x: number | undefined, digits = 2) => (x === undefined ? '–' : x.toFixed(digits));
 const pct = (x: number | undefined) => (x === undefined ? '–' : `${(x * 100).toFixed(1)}%`);
+
+/** Brier tile hint: what the baseline is and the skill score against it (1 − Brier / baseline). */
+function brierHint(points: Point[]) {
+  const b = brier(points), base = brierBaseline(points);
+  const rate = points.length ? points.filter((d) => d.y).length / points.length : undefined;
+  const skill = b !== undefined && base ? 1 - b / base : undefined;
+  return `mean (p − y)², lower is better · baseline = always answering the base rate ${pct(rate)} · skill ${pct(skill)}`;
+}
 
 /**
  * Fetches the answers to the given questions in the given runs. Narrowing the runs filters the
@@ -451,7 +459,12 @@ function QuestionView({
             </>
           )}
           <Tile label="AUROC" value={fmt(auroc(points), 3)} hint="chance a positive outranks a negative; 0.5 = random" help="roc-curve-and-confusion-matrix" />
-          <Tile label="Brier" value={fmt(brier(points), 3)} hint="mean (p − y)², lower is better" help="tiles" />
+          <Tile label="Brier / baseline" value={
+              <>
+                {fmt(brier(points), 4)}
+                <span className="muted brier-base"> / {fmt(brierBaseline(points), 4)}</span>
+              </>
+            } hint={brierHint(points)} help="tiles" />
           <Tile label="ECE" value={fmt(ece(points), 3)} hint="10-bin expected calibration error" help="tiles" />
         </div>
       ) : (
@@ -569,7 +582,7 @@ function QuestionView({
   );
 }
 
-export function Tile({ label, value, hint, tone, help }: { label: string; value: string; hint?: string; tone?: 'yes' | 'no'; help?: string }) {
+export function Tile({ label, value, hint, tone, help }: { label: string; value: ReactNode; hint?: string; tone?: 'yes' | 'no'; help?: string }) {
   return (
     <div className="tile" title={hint}>
       <div className="tile-label">

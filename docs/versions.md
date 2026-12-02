@@ -47,7 +47,7 @@ logged threshold, or 0.5 when it has none:
 | --- | --- |
 | Accuracy | share of labeled answers decided correctly: yes/no questions accept when the answer is yes; choice questions trust a confident right choice and doubt an unconfident wrong one |
 | Right choice | choice questions only: share of answers that chose the expected option, whatever the confidence |
-| Brier | mean (p − y)²; 0 is perfect, 0.25 is a coin flip |
+| Brier | mean (p − y)²; 0 is perfect. Shown as `Brier / baseline`, where the baseline is always answering the base rate, `π(1 − π)`; over several questions each question gets its own base rate, weighted by its labeled answers. In the question table its color is the skill, `1 − Brier / baseline`: orange at or below the baseline, blue near perfect |
 | ECE | how far p is from how often it is right, averaged over ten bins of p |
 
 ## Comparing two versions

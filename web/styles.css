@@ -266,6 +266,10 @@ main {
   font-size: 22px;
   font-weight: 600;
 }
+.tile-value .brier-base {
+  font-size: 14px;
+  font-weight: 400;
+}
 .tile-hint {
   font-size: 11px;
   color: var(--text-muted);

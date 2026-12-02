@@ -68,8 +68,12 @@ For a choice question:
 
 Three tiles do not depend on `t`. Brier and ECE say whether `p` means what it says; AUROC says how well it ranks:
 
-- **Brier score**: the mean of `(p − y)²`, with `y` = 1 for yes (or a right choice) and 0 otherwise.
-  0 is perfect; always answering 0.5 scores 0.25. Lower is better.
+- **Brier / baseline**: the Brier score is the mean of `(p − y)²`, with `y` = 1 for yes (or a right choice)
+  and 0 otherwise. 0 is perfect; lower is better. On its own the number says little, because it depends on how
+  common yes is. The tile puts it next to a baseline: the score of a model that knows only the base rate `π`
+  (the share of yes) and answers `π` every time, which is `π(1 − π)`. With balanced labels that is 0.25; with
+  2% yes it is only 0.0196, so a Brier of 0.02 there is no better than knowing nothing. The hover text gives the
+  **skill score**, `1 − Brier / baseline`: 0 means no better than the baseline, 1 is perfect, below 0 is worse.
 - **AUROC**: how well `p` ranks expected yes above expected no, from 0.5 (random) to 1. See
   [ROC curve and confusion matrix](#roc-curve-and-confusion-matrix).
 - **ECE** (expected calibration error): split the answers into ten bins of `p` (0–0.1, 0.1–0.2, …), take

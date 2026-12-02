@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Row } from '../src/format.ts';
-import { auroc, brier, confusion, ece, featureOf, reliability, roc, sweep, usualThreshold } from '../src/stats.ts';
+import { auroc, brier, brierBaseline, confusion, ece, featureOf, reliability, roc, sweep, usualThreshold } from '../src/stats.ts';
 
 const pts = [
   { p: 0.9, y: true },
@@ -31,6 +31,10 @@ test('reliability bins, ECE and Brier', () => {
   assert.equal(brier(perfect), 0);
   assert.equal(brier([{ p: 0.5, y: true }]), 0.25);
   assert.equal(ece([]), undefined);
+  // Base rate 1/4: always answering 0.25 scores 0.25 · 0.75.
+  assert.equal(brierBaseline([{ p: 0, y: true }, { p: 0, y: false }, { p: 0, y: false }, { p: 0, y: false }]), 0.1875);
+  assert.equal(brierBaseline(pts), 0.25);
+  assert.equal(brierBaseline([]), undefined);
 });
 
 test('sweep covers 0..1', () => {
@@ -70,4 +74,14 @@ test('ROC curve and AUROC', () => {
   assert.equal(auroc([{ p: 0.5, y: true }, { p: 0.5, y: false }]), 0.5);
   assert.equal(auroc([{ p: 0.5, y: true }]), undefined);
   assert.deepEqual(roc([]), []);
+});
+
+test('Brier baseline over several questions uses each question\'s own base rate', async () => {
+  const { brierBaseline: cellsBaseline, emptyCell, metrics } = await import('../src/summary.ts');
+  // q1: 1 yes of 4 (π = 0.25), q2: 2 of 4 (π = 0.5).
+  const q1 = { ...emptyCell('g', 'q1', 'noul'), tp: 1, tn: 3 };
+  const q2 = { ...emptyCell('g', 'q2', 'noul'), tp: 1, fn: 1, tn: 2 };
+  assert.equal(metrics(q1).brierBase, 0.1875);
+  assert.equal(cellsBaseline([q1, q2]), (0.1875 + 0.25) / 2);
+  assert.equal(cellsBaseline([]), undefined);
 });

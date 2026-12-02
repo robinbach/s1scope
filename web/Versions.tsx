@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { SummaryCell, SummaryGroup, SummaryQuery, SummaryResult } from '../src/api.ts';
-import { merge, metrics, type Metrics } from '../src/summary.ts';
+import { brierBaseline, merge, metrics, type Metrics } from '../src/summary.ts';
 import { Tile } from './App.tsx';
 import { Filters } from './Filters.tsx';
 import { Help } from './Help.tsx';
@@ -16,10 +16,24 @@ const RUN_PART = 'run~/(\\d+\\.\\d+\\.\\d+)/';
 const fmt = (x: number | undefined, digits = 3) => (x === undefined ? '–' : x.toFixed(digits));
 const pct = (x: number | undefined) => (x === undefined ? '–' : `${(x * 100).toFixed(1)}%`);
 
+/** Color for a Brier score by its skill against the baseline: orange at or below the baseline, blue when perfect. */
+const skillTone = (brier: number | undefined, base: number | undefined) =>
+  brier === undefined || !base ? undefined : tone('accuracy', Math.max(0, 1 - brier / base));
+
+/** A Brier score with its baseline (always answering the base rate) after a slash. */
+function BrierValue({ brier, base }: { brier?: number; base?: number }) {
+  return (
+    <span title={base ? `skill ${pct(brier === undefined ? undefined : 1 - brier / base)}: 1 − Brier / baseline` : undefined}>
+      {fmt(brier, 4)}
+      <span className="muted brier-base"> / {fmt(base, 4)}</span>
+    </span>
+  );
+}
+
 const METRIC_INFO: Record<Metric, { label: string; better: 'high' | 'low'; show: (x: number | undefined) => string; hint: string }> = {
   accuracy: { label: 'Accuracy', better: 'high', show: pct, hint: 'share of labeled answers decided correctly at their threshold' },
   right: { label: 'Right choice', better: 'high', show: pct, hint: 'choice questions: share of answers that chose the expected option' },
-  brier: { label: 'Brier', better: 'low', show: (x) => fmt(x), hint: 'mean (p − y)²; 0 is perfect, 0.25 is a coin flip' },
+  brier: { label: 'Brier', better: 'low', show: (x) => fmt(x), hint: 'mean (p − y)²; 0 is perfect. Tables show it next to its baseline: always answering the base rate' },
   ece: { label: 'ECE', better: 'low', show: (x) => fmt(x), hint: 'calibration error: how far p is from how often it is right' },
 };
 
@@ -447,7 +461,9 @@ function VersionTable({ groups, cellsIn, only }: { groups: SummaryGroup[]; cells
               <td className="num">{new Set(cells.map((c) => c.question)).size}</td>
               <td className="num">{pct(m?.accuracy)}</td>
               <td className="num">{pct(valueOf(cells, 'right'))}</td>
-              <td className="num">{fmt(m?.brier)}</td>
+              <td className="num">
+                <BrierValue brier={m?.brier} base={brierBaseline(cells)} />
+              </td>
               <td className="num">{fmt(m?.ece)}</td>
               <td className="num">{g.runCount}</td>
             </tr>
@@ -499,7 +515,7 @@ function OneVersion({
       <div className="tiles">
         <Tile label="Accuracy" value={pct(all.accuracy)} hint={`${all.scored.toLocaleString()} labeled answers with a probability`} />
         <Tile label="Right choice" value={pct(valueOf(cells, 'right'))} hint="choice questions" />
-        <Tile label="Brier" value={fmt(all.brier)} hint="lower is better" />
+        <Tile label="Brier / baseline" value={<BrierValue brier={all.brier} base={brierBaseline(cells)} />} hint="lower is better · baseline = each question always answering its base rate" />
         <Tile label="ECE" value={fmt(all.ece)} hint="lower is better" />
         <Tile label="Answers" value={all.n.toLocaleString()} hint={`${all.labeled.toLocaleString()} labeled · ${questions.length} questions · ${group.runCount} runs`} />
       </div>
@@ -538,8 +554,8 @@ function OneVersion({
                 </td>
                 <td className="num">{pct(m.precision)}</td>
                 <td className="num">{pct(m.recall)}</td>
-                <td className="num" style={{ background: tone('brier', m.brier) }}>
-                  {fmt(m.brier)}
+                <td className="num" style={{ background: skillTone(m.brier, m.brierBase) }}>
+                  <BrierValue brier={m.brier} base={m.brierBase} />
                 </td>
                 <td className="num" style={{ background: tone('ece', m.ece) }}>
                   {fmt(m.ece)}

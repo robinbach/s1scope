@@ -114,6 +114,8 @@ export interface Metrics {
   precision?: number;
   recall?: number;
   brier?: number;
+  /** Brier score of always answering the base rate: positive · (1 − positive). See brierBaseline for several questions. */
+  brierBase?: number;
   ece?: number;
 }
 
@@ -130,6 +132,23 @@ export function merge(cells: SummaryCell[]): SummaryCell {
   return m;
 }
 
+/**
+ * Brier baseline over cells of several questions: each question answered with its own base rate, weighted by its
+ * labeled answers. Pooling the questions first would mix base rates and overstate the baseline.
+ */
+export function brierBaseline(cells: SummaryCell[]): number | undefined {
+  const byQuestion = new Map<string, SummaryCell[]>();
+  for (const c of cells) byQuestion.set(c.question, [...(byQuestion.get(c.question) ?? []), c]);
+  let sum = 0, scored = 0;
+  for (const list of byQuestion.values()) {
+    const m = metrics(merge(list));
+    if (m.brierBase === undefined) continue;
+    sum += m.brierBase * m.scored;
+    scored += m.scored;
+  }
+  return scored ? sum / scored : undefined;
+}
+
 export function metrics(c: SummaryCell): Metrics {
   const scored = c.tp + c.fp + c.fn + c.tn;
   const out: Metrics = { n: c.n, labeled: c.labeled, scored };
@@ -139,6 +158,7 @@ export function metrics(c: SummaryCell): Metrics {
   if (c.tp + c.fp) out.precision = c.tp / (c.tp + c.fp);
   if (c.tp + c.fn) out.recall = c.tp / (c.tp + c.fn);
   out.brier = c.sq / scored;
+  out.brierBase = out.positive * (1 - out.positive);
   let ece = 0;
   for (let i = 0; i < SUMMARY_BINS; i++)
     if (c.bins.n[i]) ece += (c.bins.n[i] / scored) * Math.abs(c.bins.pos[i] / c.bins.n[i] - c.bins.p[i] / c.bins.n[i]);

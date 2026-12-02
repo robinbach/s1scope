@@ -60,6 +60,16 @@ export function ece(points: Point[], bins = 10) {
   return reliability(points, bins).reduce((s, b) => s + (b.n / points.length) * Math.abs(b.rate - b.meanP), 0);
 }
 
+/**
+ * The Brier score of a model that knows only the base rate π and answers π every time: π(1 − π). A Brier
+ * score is only good or bad next to this; 0.25 (always 0.5) is the baseline for balanced labels only.
+ */
+export function brierBaseline(points: Point[]) {
+  if (!points.length) return undefined;
+  const rate = points.filter((d) => d.y).length / points.length;
+  return rate * (1 - rate);
+}
+
 export function brier(points: Point[]) {
   if (!points.length) return undefined;
   return points.reduce((s, { p, y }) => s + (p - (y ? 1 : 0)) ** 2, 0) / points.length;
