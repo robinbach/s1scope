@@ -39,7 +39,7 @@ export function useColors(): Colors {
 }
 
 /** Group label per row; groups past the 8 largest fold into "(other)". */
-function grouper(rows: Row[], split: string) {
+export function grouper(rows: Row[], split: string) {
   if (split === 'none') return () => '';
   const counts = new Map<string, number>();
   for (const r of rows) counts.set(featureOf(r, split), (counts.get(featureOf(r, split)) ?? 0) + 1);
@@ -61,7 +61,7 @@ function facetScale(groups: string[]) {
   return { domain, label: null, tickFormat: short, axis: 'right' as const };
 }
 
-function usePlot(make: (width: number) => (SVGSVGElement | HTMLElement) | null, deps: unknown[]) {
+export function usePlot(make: (width: number) => (SVGSVGElement | HTMLElement) | null, deps: unknown[]) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
   useEffect(() => {
@@ -80,7 +80,7 @@ function usePlot(make: (width: number) => (SVGSVGElement | HTMLElement) | null, 
   return ref;
 }
 
-const common = (colors: Colors) => ({
+export const common = (colors: Colors) => ({
   style: { color: colors.ink, background: 'transparent', fontSize: '12px', fontFamily: 'inherit' },
   marginLeft: 48,
 });
@@ -232,7 +232,7 @@ export function Sweep({ rows, t, split, words, colors }: { rows: Row[]; t: numbe
 }
 
 /** Rows by group label (see grouper), largest groups first. */
-function byGroup(rows: Row[], split: string) {
+export function byGroup(rows: Row[], split: string) {
   const group = grouper(rows, split);
   const out = new Map<string, Row[]>();
   for (const r of rows) {

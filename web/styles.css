@@ -308,6 +308,56 @@ figcaption {
   grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
   gap: 18px;
 }
+.analysis {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.analysis h3 {
+  margin: 10px 0 -6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.analysis figure.wide {
+  max-width: 900px;
+}
+.analysis .small {
+  margin: 6px 0 0;
+}
+.analysis .controls.costs {
+  margin-bottom: 6px;
+}
+.analysis .controls.costs input {
+  width: 70px;
+}
+.mini {
+  border-collapse: collapse;
+  font-size: 12px;
+  margin-top: 8px;
+  width: 100%;
+}
+.mini th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border);
+  padding: 3px 8px 3px 0;
+}
+.mini td {
+  padding: 3px 8px 3px 0;
+  border-bottom: 1px solid var(--border);
+  max-width: 280px;
+}
+.mini.clickable tbody tr {
+  cursor: pointer;
+}
+.mini.clickable tbody tr:hover {
+  background: var(--surface-2);
+}
+.mini tr.flip td:first-child {
+  box-shadow: inset 3px 0 0 var(--series-no);
+  padding-left: 6px;
+}
 .confusion {
   display: flex;
   flex-direction: column;

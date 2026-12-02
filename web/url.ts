@@ -4,7 +4,7 @@
  *   q=where                      question            f=/^c\d+$/&pool=1     filter, pool the matches
  *   runs=/2026-11-11/            runs whose name matches (text or /regex/, like the question filter)
  *   run=a&run=b                  exactly these runs  norun=a&norun=b       every run but these
- *   view=compare                 overview (default) or compare
+ *   view=analysis                overview (default), analysis or compare
  *   by=tag:variant&a=v0&b=v1     compare by a feature, A and B
  *   t=0.6                        threshold           split=tag:lang        split the overview charts
  *   tab=worse                    table tab           open=<record id>      open one call
@@ -15,7 +15,7 @@
 
 import { formatFilters, parseFilters, type FilterGroup } from './tags.ts';
 
-export type ViewMode = 'overview' | 'compare';
+export type ViewMode = 'overview' | 'analysis' | 'compare';
 
 export interface ViewState {
   q: string;
@@ -66,7 +66,7 @@ export function parseView(hash: string): ViewState {
     runs: text('runs'),
     run: p.getAll('run'),
     norun: p.getAll('norun'),
-    view: p.get('view') === 'compare' ? 'compare' : 'overview',
+    view: p.get('view') === 'compare' ? 'compare' : p.get('view') === 'analysis' ? 'analysis' : 'overview',
     by: text('by'),
     a: text('a'),
     b: text('b'),

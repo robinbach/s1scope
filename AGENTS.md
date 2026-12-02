@@ -35,6 +35,7 @@ open in one process only; if `view` says "in use", another s1scope has it.
 | `src/load.ts`, `src/store.ts` | reading logs; `MemoryStore` |
 | `src/duckdb.ts` | `DuckStore`, the DuckDB index used by default |
 | `src/server.ts`, `src/api.ts` | HTTP API (`/api/overview`, `/api/rows`, `/api/summary`, `/api/record`) and the `Store` interface |
+| `src/curves.ts` | the Analysis view's numbers: PR curve, AUPRC, KS, bootstrap, risk–coverage, gain, cost, stability |
 | `src/summary.ts` | the Versions page's numbers: answers grouped by version and question (`MemoryStore`; `DuckStore` in SQL) |
 | `src/cli.ts`, `src/check.ts` | `s1scope view` and `s1scope check` |
 | `src/record.ts` | `recordingFetch`: writes logs from Node |

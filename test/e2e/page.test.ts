@@ -153,6 +153,34 @@ test('the ROC curve and confusion matrix follow the threshold, and a click on th
   assert.match(legend, /m-large · AUROC/);
 });
 
+test('the Analysis tab draws its charts, and "use it" moves the threshold to the best F1', async () => {
+  await open('q=urgent&t=0.5');
+  await expectAnswers(2 * ITEMS);
+  await page.getByRole('tab', { name: 'Analysis' }).click();
+  for (const id of ['pr', 'gain', 'cdf', 'risk', 'scores', 'cost', 'intervals', 'stability'])
+    await page.locator(`[data-testid=${id}] svg`).first().waitFor();
+  assert.match(await hash(), /view=analysis/);
+  // Without a split there is nothing to compare per group; the fixture logs no latency.
+  await page.locator('.note', { hasText: 'Pick a feature in Split by' }).waitFor();
+  await page.locator('.note', { hasText: 'No latency' }).waitFor();
+  // Each item is asked in both runs, so every item has a spread.
+  assert.match(await page.locator('.analysis').innerText(), new RegExp(`${ITEMS} items asked 2–2 times`));
+
+  const scores = page.locator('figure', { has: page.locator('[data-testid=scores]') });
+  const best = Number((await scores.innerText()).match(/Highest F1 [\d.]+ at t = ([\d.]+)/)![1]);
+  await scores.getByRole('button', { name: 'use it' }).click();
+  await page.waitForFunction((t) => location.hash.includes(`t=${t}`), String(best));
+
+  await open('q=urgent&view=analysis&split=model');
+  await page.locator('[data-testid=group-metrics] svg').waitFor();
+  const legend = await page.locator('[data-testid=pr]').innerText();
+  assert.match(legend, /m-small · AUPRC/);
+  assert.match(legend, /m-large · AUPRC/);
+
+  await open('q=team&view=analysis');
+  await page.locator('[data-testid=choice-matrix] svg').waitFor();
+});
+
 test('sidebar filters narrow the answers, count values after the other filters, and survive a reload', async () => {
   await open('q=urgent');
   await expectAnswers(2 * ITEMS);

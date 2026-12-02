@@ -70,9 +70,9 @@ a value the data does not have falls back to the default, and the page says what
 | `run` | `run=a&run=b` | select exactly these runs (repeatable) |
 | `norun` | `norun=a` | select every run but these (repeatable) |
 | `t` | `t=0.6` | threshold, 0 to 1 |
-| `split` | `split=tag:lang` | split the overview charts by `run`, `model`, `backend`, `question`, `version`, `source` (service version) or `tag:<name>`; a link can also use `run~/<regex>/`, part of the run name |
+| `split` | `split=tag:lang` | split the overview and analysis charts by `run`, `model`, `backend`, `question`, `version`, `source` (service version) or `tag:<name>`; a link can also use `run~/<regex>/`, part of the run name |
 | `tab` | `tab=near` | table tab: `errors`, `near`, `all` in the overview; `worse`, `better`, `moved`, `all` in compare |
-| `view` | `view=compare` | `overview` (default) or `compare` |
+| `view` | `view=analysis` | `overview` (default), `analysis` (see [the Analysis view](analysis.md)) or `compare` |
 | `by`, `a`, `b` | `by=model&a=jev-1.12&b=jev-1.13` | compare: the feature to compare by, and the two values |
 | `open` | `open=logs/nightly.jsonl:42` | open one call by its record id |
 | `filter` | `filter=model&filter=tag:variant=v0&filter=tag:variant=v1` | sidebar filters, in sidebar order (repeatable): `filter=<feature>` shows a feature with every value, `filter=<feature>=<value>` keeps that value, `filter=<feature>=` keeps none; features as for `split` |

@@ -72,4 +72,7 @@ test('every "?" link in the page points to a guide section that exists', () => {
     for (const m of text.matchAll(/<Help guide="([\w-]+)"(?: section="([\w-]+)")? \/>/g))
       if (m[2]) assert.ok(ids(m[1]).has(m[2]), `${file}: ${m[1]}#${m[2]}`);
   }
+  // The Analysis view's figures name their section as help="…" (see Fig in web/Analysis.tsx).
+  const analysis = ids('analysis');
+  for (const m of readFileSync('web/Analysis.tsx', 'utf8').matchAll(/help="([\w-]+)"/g)) assert.ok(analysis.has(m[1]), `Analysis.tsx: analysis#${m[1]}`);
 });

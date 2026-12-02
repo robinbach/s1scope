@@ -51,6 +51,12 @@ const guides: Guide[] = [
     ],
   },
   {
+    id: 'analysis',
+    title: 'The Analysis view',
+    summary: 'More ways to look at one question, each explained for someone learning the metrics.',
+    topics: ['PR curve, AUPRC, gain and lift', 'KS and risk–coverage', 'F1, MCC and cost by threshold', 'bootstrap intervals', 'stability and latency'],
+  },
+  {
     id: 'compare',
     title: 'Comparing runs',
     summary: 'Line up two runs, models or versions sample by sample.',

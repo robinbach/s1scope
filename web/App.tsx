@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Overview, RowQuery, RowResult } from '../src/api.ts';
 import type { DecisionRecord, Row } from '../src/format.ts';
 import { auroc, brier, brierBaseline, confusion, ece, featureOf, labeled, usualThreshold, type Point } from '../src/stats.ts';
+import { AnalysisView } from './Analysis.tsx';
 import { CompareView, type CompareLink } from './Compare.tsx';
 import { Histogram, Reliability, Roc, Sweep, useColors } from './charts.tsx';
 import { Confusion } from './Confusion.tsx';
@@ -380,6 +381,7 @@ function QuestionView({
         {(
           [
             ['overview', 'Overview'],
+            ['analysis', 'Analysis'],
             ['compare', 'Compare'],
           ] as const
         ).map(([id, label]) => (
@@ -406,9 +408,9 @@ function QuestionView({
               app threshold {usual}
             </button>
           )}
-          {mode === 'overview' ? <Help guide="dashboard" section="threshold" /> : <Help guide="compare" section="how-samples-line-up" />}
+          {mode === 'compare' ? <Help guide="compare" section="how-samples-line-up" /> : <Help guide="dashboard" section="threshold" />}
         </label>
-        {mode === 'overview' && (<>
+        {mode !== 'compare' && (
         <label>
           <span>Split by</span>
           <select value={split} onChange={(e) => setSplit(e.target.value)}>
@@ -419,6 +421,8 @@ function QuestionView({
             ))}
           </select>
         </label>
+        )}
+        {mode === 'overview' && (
         <label title="A square-root scale makes small bars visible next to large ones">
           <span>Bar height</span>
           <select value={yScale} onChange={(e) => setYScale(e.target.value as 'linear' | 'sqrt')}>
@@ -426,10 +430,12 @@ function QuestionView({
             <option value="sqrt">square root</option>
           </select>
         </label>
-        </>)}
+        )}
       </div>
 
-      {mode === 'compare' ? (
+      {mode === 'analysis' ? (
+        <AnalysisView rows={rows} t={t} split={split} type={type} colors={colors} setT={setT} onOpen={setOpen} />
+      ) : mode === 'compare' ? (
         <CompareView
           rows={rows}
           t={t}
